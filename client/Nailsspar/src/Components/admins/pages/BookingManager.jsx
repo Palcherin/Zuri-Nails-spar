@@ -38,7 +38,7 @@ import { Plus, Search, X, AlertTriangle, ChevronLeft, ChevronRight, UserPlus, Cl
    0. API
    ===================================================================== */
 const API_BASE = `${(import.meta.env && import.meta.env.VITE_API_URL) || "/api"}/admin`; // API_BASE (admin API)
-const TOKEN_KEY = "token";
+const TOKEN_KEY = "zuri-admin-token"; // same key admin login writes in adminApi.jsx
 const USE_COOKIES = false; // set true only if your login uses cookies (the server then needs cors({ credentials: true }))
 
 async function api(path, { method = "GET", body } = {}) {
