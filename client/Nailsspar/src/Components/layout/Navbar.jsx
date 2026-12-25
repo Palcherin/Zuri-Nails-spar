@@ -18,6 +18,7 @@ const NAV_BASE = [
   { type: "link", label: "Home", href: "/home" },
   { type: "menu", key: "services", label: "/services", items: NAV_SERVICES, mega: true, allHref: "/services", base: "/services" },
   { type: "link", label: "Inspo", href: "/inspo" },
+  { type: "link", label: "Shop", href: "/shop" },
   { type: "link", label: "Team", href: "/team" },
   { type: "link", label: "Pricing", href: "/pricing" },
   { type: "link", label: "Contact", href: "/contact" },

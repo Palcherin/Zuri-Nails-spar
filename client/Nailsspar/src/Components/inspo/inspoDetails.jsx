@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Art from '../../Components/inspo/Art';
 import { HeartIcon } from '../../Components/inspo/icons';
@@ -7,6 +7,7 @@ import { ART_VARS, BTN, EYEBROW, FOCUS_RING, ICON_BTN, SANS, SERIF, TAG, WRAP } 
 import { FINISHES } from '../../lib/artSvg';
 import { duration, kes } from '../../lib/format';
 import { useFavs } from '../../lib/useFavs';
+import { imgSrc, usePublishedInspo } from '../../lib/useInspo';
 
 const INSPO_ROUTE = '/inspo';
 const BOOK_ROUTE = '/booking';
@@ -39,18 +40,56 @@ export default function InspoDetail({ onBook }) {
   const { id } = useParams();
   const navigate = useNavigate();
   const { favs, toggleFav } = useFavs();
-  const look = byId.get(id);
+  const { photos, ready } = usePublishedInspo();
+  const photo = photos.find((p) => String(p.id) === String(id));
+  const look = photo ? null : byId.get(id);
   const related = useMemo(() => (look ? relatedTo(look) : []), [look]);
 
   useEffect(() => {
-    document.title = look ? `${look.name} | Lumière Nail Spa` : 'Look not found | Lumière Nail Spa';
+    document.title = photo ? `${photo.title} | Lumière Nail Spa` : look ? `${look.name} | Lumière Nail Spa` : 'Look not found | Lumière Nail Spa';
     window.scrollTo(0, 0);
-  }, [look]);
+  }, [look, photo]);
 
   const book = (l) => {
     if (onBook) onBook(l);
     else navigate(BOOK_ROUTE, { state: { look: { id: l.id, name: l.name, svc: l.svc, artist: l.artist } } });
   };
+
+  if (photo) {
+    const savedPhoto = favs.includes(String(photo.id));
+    return (
+      <div className={`${SANS} overflow-x-clip bg-white text-[#3b1f2e]`} style={ART_VARS}>
+        <header className="bg-[#3b1f2e] py-6 text-[#f6e7ea] sm:py-8">
+          <div className={WRAP}>
+            <Link to={INSPO_ROUTE} className={`inline-block text-sm text-[#e5ccd3] underline-offset-4 hover:text-white hover:underline ${FOCUS_RING}`}>&larr; All inspo</Link>
+          </div>
+        </header>
+        <main id="main" className={`${WRAP} py-8 sm:py-12`}>
+          <div className="grid gap-8 md:grid-cols-2 md:items-start md:gap-12">
+            <img src={imgSrc(photo.image)} alt={photo.alt || photo.title} className="w-full rounded-2xl object-cover" />
+            <div className="grid gap-6">
+              <div>
+                <p className={`${EYEBROW} text-[#5a3a4b]`}>Studio look</p>
+                <h1 className={`${SERIF} mt-2 text-[2.4rem] font-bold leading-[1.05] sm:text-[3rem]`}>{photo.title}</h1>
+                <div className="mt-4 flex flex-wrap gap-1.5">{(photo.tags || []).map((t) => <span key={t} className={TAG}>{t}</span>)}</div>
+              </div>
+              {photo.description && <p className="max-w-[58ch] text-sm leading-relaxed text-[#5a3a4b]">{photo.description}</p>}
+              <div className="flex gap-2">
+                <button type="button" className={ICON_BTN} aria-pressed={savedPhoto} aria-label={`${savedPhoto ? 'Remove' : 'Save'} ${photo.title}`} onClick={() => toggleFav(String(photo.id))}>
+                  <HeartIcon filled={savedPhoto} />
+                </button>
+                <button type="button" className={`${BTN} flex-1`} onClick={() => book({ id: photo.id, name: photo.title, svc: photo.service?.id, artist: photo.artist?.id })}>Book this look</button>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (!ready && /^\d+$/.test(id)) {
+    return <div className={`${SANS} min-h-screen bg-white p-24 text-center text-[#5a3a4b]`}>Loading this look...</div>;
+  }
 
   if (!look) {
     return (

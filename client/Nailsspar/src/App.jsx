@@ -9,6 +9,7 @@ import InspoPage     from './Pages/inspoPage.jsx';
 import ServicesIndex from './Pages/ServicesIndex.jsx';
 import ServicePage   from './Pages/ServicePage.jsx'; 
 import TeamPage      from './Pages/TeamPage.jsx';
+import ShopPage      from './Pages/ShopPage.jsx';
 import { Pricing } from './Components/Pricing.jsx';
 import PricingPage from './Pages/pricingPage.jsx';
 import More from './Pages/More.jsx';
@@ -67,6 +68,7 @@ const AppLayout = () => {
         <Route path="/inspo/:id" element={<InspoDetail />} />
         <Route path='/services' element={<ServicesIndex />} />
         <Route path='/services/:slug' element={<ServicePage />} />
+        <Route path='/shop'        element={<ShopPage />} />
         <Route path='/team'        element={<TeamPage />} />
         <Route path='/team/:slug'   element={<TeamPage />} />
         <Route path='/pricing' element ={<PricingPage/>}/>

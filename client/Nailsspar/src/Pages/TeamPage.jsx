@@ -127,7 +127,7 @@ function MemberCard({ member, selected, onSelect }) {
           <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#fbeff0] sm:aspect-[4/5]">
             <Photo member={member} />
             <div className="absolute inset-x-0 bottom-0 flex flex-wrap gap-1.5 bg-gradient-to-t from-[#150720]/80 to-transparent p-3 pt-10">
-              {member.fields.map((f) => (
+              {(member.fields || []).map((f) => (
                 <span key={f} className="rounded-full bg-white/90 px-2.5 py-0.5 text-[.7rem] font-semibold uppercase tracking-wider text-[#3b1f2e]">
                   {FIELD_LABEL[f]}
                 </span>
@@ -142,7 +142,7 @@ function MemberCard({ member, selected, onSelect }) {
             <p className="mt-3 text-[.95rem] leading-relaxed text-[#5a3a4b]">{member.bio}</p>
 
             <ul className="mt-4 flex flex-wrap gap-1.5" aria-label={`${first}'s specialties`}>
-              {member.specialties.map((s) => (
+              {(member.specialties || []).map((s) => (
                 <li key={s} className="rounded-full bg-[#fbeff0] px-2.5 py-1 text-[.78rem] font-medium text-[#5a3a4b]">
                   {s}
                 </li>
@@ -152,7 +152,7 @@ function MemberCard({ member, selected, onSelect }) {
             <dl className="mt-4 divide-y divide-[#3b1f2e]/10 border-t border-[#3b1f2e]/10 text-[.9rem]">
               <Fact label="Experience">{member.years} years</Fact>
               <Fact label="Works">{member.days}</Fact>
-              <Fact label="Speaks">{member.languages.join(', ')}</Fact>
+              <Fact label="Speaks">{(member.languages || []).join(', ')}</Fact>
               <Fact label="Services from">{kes(member.from)}</Fact>
             </dl>
 
@@ -207,15 +207,21 @@ export default function TeamPage() {
   const startField = params.get('field');
 
   const [field, setField] = useState(FIELD_LABEL[startField] ? startField : 'all');
+  const [team, setTeam] = useState(TEAM);
   const [selected, setSelected] = useState(startArtist === 'any' || TEAM.some((m) => m.id === startArtist) ? startArtist : '');
 
   useEffect(() => {
     document.title = 'Our team | Lumière Nail Spa';
     window.scrollTo(0, 0);
+    const API = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
+    fetch(`${API}/artists`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (Array.isArray(d?.artists) && d.artists.length) setTeam(d.artists); })
+      .catch(() => {});
   }, []);
 
-  const shown = useMemo(() => TEAM.filter((m) => field === 'all' || m.fields.includes(field)), [field]);
-  const chosen = TEAM.find((m) => m.id === selected);
+  const shown = useMemo(() => team.filter((m) => field === 'all' || (m.fields || []).includes(field)), [field, team]);
+  const chosen = team.find((m) => m.id === selected);
 
   const continueTo = useMemo(() => {
     const p = new URLSearchParams();

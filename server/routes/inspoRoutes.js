@@ -18,6 +18,7 @@ import {
   updateLook,
   deleteLook,
 } from '../controllers/inspoReviewControllers.js';
+import { publicList } from '../controllers/admin/adminInspoControllers.js';
 
 // Reads the anonymous visitor id the frontend sends in the x-visitor-id header.
 const requireVisitor = (req, res, next) => {
@@ -42,6 +43,7 @@ const router = Router();
 // Public: browse
 router.get('/', listLooks);
 router.get('/featured', featuredLooks);
+router.get('/published', publicList);
 
 // Public: favourites (declared before '/:lookId' so "favourites" is not read as an id)
 router.get('/favourites', requireVisitor, getFavourites);

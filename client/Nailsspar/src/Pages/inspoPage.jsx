@@ -7,6 +7,7 @@ import { ART_VARS, BTN, CHIP, EYEBROW, FOCUS_RING, ICON_BTN, SANS, SERIF, TAG, W
 import { FINISHES } from '../lib/artSvg';
 import { kes } from '../lib/format';
 import { useFavs } from '../lib/useFavs';
+import { imgSrc, usePublishedInspo } from '../lib/useInspo';
 
 const TABS = [
   ['nails', 'Nails'],
@@ -90,6 +91,7 @@ function Card({ look, saved, onToggle, onBook }) {
  */
 export default function InspoPage({ onBook, homeHref = '/' }) {
   const { favs, toggleFav } = useFavs();
+  const { photos } = usePublishedInspo();
   const navigate = useNavigate();
   const [tab, setTab] = useState('nails');
   const [f, setF] = useState(NONE);
@@ -115,6 +117,58 @@ export default function InspoPage({ onBook, homeHref = '/' }) {
     setTab(id);
     setF(NONE);
   };
+
+  if (photos.length) {
+    const shownPhotos = tab === 'saved' ? photos.filter((p) => favs.includes(String(p.id))) : photos;
+    return (
+      <div className={`${SANS} overflow-x-clip bg-white text-[#3b1f2e]`} style={ART_VARS}>
+        <header className="bg-[#3b1f2e] py-10 text-[#f6e7ea] sm:py-16">
+          <div className={WRAP}>
+            <Link to={homeHref} className={`inline-block text-sm text-[#e5ccd3] underline-offset-4 hover:text-white hover:underline ${FOCUS_RING}`}>
+              &larr; Lumière Nail Spa
+            </Link>
+            <p className={`${EYEBROW} mt-6 text-[#e8a9b5]`}>Inspo</p>
+            <h1 className={`${SERIF} mt-2 max-w-[18ch] text-[2.6rem] font-bold leading-[1.05] sm:text-[3.6rem]`}>Every set we love, in one place</h1>
+            <p className="mt-4 max-w-[58ch] leading-relaxed text-[#e5ccd3]">
+              {photos.length} published {photos.length === 1 ? 'look' : 'looks'} from the studio. Save the ones you like, then book with the right service already chosen.
+            </p>
+          </div>
+        </header>
+        <div className="border-b border-[#3b1f2e]/10 bg-white">
+          <div className={`${WRAP} flex flex-wrap gap-2 py-3`}>
+            <button type="button" className={CHIP} aria-pressed={tab !== 'saved'} onClick={() => go('nails')}>All <span className="tabular-nums opacity-70">{photos.length}</span></button>
+            <button type="button" className={CHIP} aria-pressed={tab === 'saved'} onClick={() => go('saved')}>Saved <span className="tabular-nums opacity-70">{favs.length}</span></button>
+          </div>
+        </div>
+        <main id="main" className={`${WRAP} py-8 sm:py-10`}>
+          {shownPhotos.length ? (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {shownPhotos.map((p) => (
+                <article key={p.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#3b1f2e]/10 bg-white">
+                  <Link to={`${INSPO_ROUTE}/${p.id}`} className={`block ${FOCUS_RING}`}>
+                    <img src={imgSrc(p.image)} alt={p.alt || p.title} className="aspect-[4/5] w-full object-cover" />
+                    <div className="grid gap-1 px-4 pt-4">
+                      <h3 className={`${SERIF} text-[1.4rem] font-bold leading-tight`}>{p.title}</h3>
+                      {p.service?.name && <p className="text-sm text-[#5a3a4b]">{p.service.name}</p>}
+                    </div>
+                  </Link>
+                  <div className="flex flex-1 flex-col gap-3 p-4 pt-3">
+                    <div className="flex flex-wrap gap-1.5">{(p.tags || []).map((t) => <span key={t} className={TAG}>{t}</span>)}</div>
+                    <div className="mt-auto flex gap-2 pt-1">
+                      <SaveButton look={{ id: String(p.id), name: p.title }} saved={favs.includes(String(p.id))} onToggle={toggleFav} />
+                      <button type="button" className={`${BTN} flex-1`} onClick={() => book({ id: p.id, name: p.title, svc: p.service?.id, artist: p.artist?.id })}>Book this look</button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-[#3b1f2e]/20 p-8 text-center text-[#5a3a4b]">Nothing saved yet. Tap the heart on any look to keep it here.</p>
+          )}
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className={`${SANS} overflow-x-clip bg-white text-[#3b1f2e]`} style={ART_VARS}>

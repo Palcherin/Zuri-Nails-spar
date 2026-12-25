@@ -28,8 +28,9 @@ import {
   Plus, Download, Search, X, Receipt, Undo2, Send, Copy, Check, ChevronLeft, ChevronRight,
   CreditCard, Banknote, Landmark, Ticket, Ban, AlertTriangle, RotateCcw,
 } from "lucide-react";
+import { api as adminApi } from "../sections/adminApi.jsx";
 
-const CURRENCY = "£";
+const CURRENCY = "KES ";
 const FEE_RATE = 0.015; // card processing: 1.5% + 20p (change to match your provider)
 const FEE_FIXED = 0.2;
 const PAGE_SIZE = 10;
@@ -38,15 +39,15 @@ const PAGE_SIZE = 10;
    1. BACKEND HOOKS
    --------------------------------------------------------------- */
 // GET your payments data. Return null to use the sample data below.
-async function loadAll() { return null; }
+async function loadAll() { return adminApi.get("/admin/payments"); }
 
 const api = {
-  async recordPayment(payment) { return payment; },            // POST /api/payments
-  async markPaid(id, method) { return true; },                 // PATCH /api/payments/:id
-  async refund(id, amount, reason, note) { return true; },     // POST /api/payments/:id/refund
-  async sendReceipt(id) { return true; },                      // POST /api/payments/:id/receipt
-  async updateDeposit(id, patch) { return true; },             // PATCH /api/deposits/:id
-  async remindDeposit(id) { return true; },                    // POST /api/deposits/:id/remind
+  async recordPayment(payment) { return adminApi.post("/admin/payments", payment); },
+  async markPaid(id, method) { return adminApi.patch(`/admin/payments/${id}`, { method }); },
+  async refund(id, amount, reason, note) { return adminApi.post(`/admin/payments/${id}/refund`, { amount, reason, note }); },
+  async sendReceipt(id) { return adminApi.post(`/admin/payments/${id}/receipt`); },
+  async updateDeposit(id, patch) { return adminApi.patch(`/admin/payments/deposits/${id}`, patch); },
+  async remindDeposit(id) { return adminApi.post(`/admin/payments/deposits/${id}/remind`); },
 };
 
 /* ---------------------------------------------------------------
@@ -448,9 +449,9 @@ const REFUND_REASONS = ["Customer request", "Service issue", "Duplicate payment"
 
 const Payment = ({ tab: tabProp, setTab = () => {}, importedRows }) => {
   const tab = TABS.some(([k]) => k === tabProp) ? tabProp : "transactions";
-  const [txns, setTxns] = useState(() => buildTransactions());
-  const [deposits, setDeposits] = useState(() => buildDeposits());
-  const [payouts, setPayouts] = useState(() => buildPayouts(txns));
+  const [txns, setTxns] = useState([]);
+  const [deposits, setDeposits] = useState([]);
+  const [payouts, setPayouts] = useState([]);
   const [imported, setImported] = useState({}); // { transactions: n, deposits: n, payouts: n }
   const [openTxn, setOpenTxn] = useState(null);
   const [openPayout, setOpenPayout] = useState(null);

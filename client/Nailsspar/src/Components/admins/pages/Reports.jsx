@@ -26,8 +26,9 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Download, TrendingUp, TrendingDown, Minus, RotateCcw } from "lucide-react";
+import { api as adminApi } from "../sections/adminApi.jsx";
 
-const CURRENCY = "£";
+const CURRENCY = "KES ";
 const PLUM = "#A63F5D";
 const PINK = "#F472B6";
 const PINK_SOFT = "#F9A8D4";
@@ -36,7 +37,7 @@ const PINK_SOFT = "#F9A8D4";
    1. DATA SOURCE
    --------------------------------------------------------------- */
 // Replace with e.g.  const res = await fetch("/api/reports/records"); return res.json();
-async function fetchRecords() { return null; }
+async function fetchRecords() { return adminApi.get("/admin/reports/records"); }
 
 /* ---------------------------------------------------------------
    2. DAY MATH (days are whole numbers since 1970, so ranges are fast and timezone-safe)
@@ -477,7 +478,7 @@ const Reports = ({ tab: tabProp, setTab = () => {}, importedRows }) => {
   const [imported, setImported] = useState(null); // { records, skipped, count }
 
   // Data priority: imported file > API > sample
-  useEffect(() => { fetchRecords().then((rows) => rows && setApiRows(normalizeRows(rows).records)).catch(() => {}); }, []);
+  useEffect(() => { fetchRecords().then((rows) => setApiRows(normalizeRows(Array.isArray(rows) ? rows : rows?.records || []).records)).catch(() => setApiRows([])); }, []);
   useEffect(() => {
     if (importedRows?.length) { const { records, skipped } = normalizeRows(importedRows); setImported({ records, skipped, count: importedRows.length }); }
   }, [importedRows]);
