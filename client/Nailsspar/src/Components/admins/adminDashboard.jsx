@@ -33,6 +33,7 @@ import {
   TrendingDown, Pencil, AlertTriangle, LogOut, MoreHorizontal, CalendarPlus, PackagePlus,
   ImagePlus, UserPlus, ArrowUpRight, Upload, X,
 } from "lucide-react";
+import { api, API_URL, logout as clearSession, useAuth } from "./sections/adminApi.jsx";
 
 const DEV_TOOLS = import.meta.env.DEV; // set to true to keep the dev strip in production
 
@@ -141,14 +142,14 @@ const NAV = [
     { key: "dashboard", label: "Dashboard", icon: LayoutGrid, roles: STAFF, names: ["dashboard", "dashboardhome"] },
   ]},
   { group: "Salon", items: [
-    { key: "bookings", label: "Bookings", icon: CalendarDays, roles: STAFF, badge: 3, names: ["bookings", "booking"], keywords: "appointments calendar walk-in waitlist" },
+    { key: "bookings", label: "Bookings", icon: CalendarDays, roles: STAFF, names: ["bookings", "booking"], keywords: "appointments calendar walk-in waitlist" },
     { key: "customers", label: "Customers", icon: Users, roles: STAFF, names: ["customers", "customer"], keywords: "clients profiles allergies" },
     { key: "services", label: "Services", icon: Sparkles, roles: ADMIN, names: ["services", "service"], keywords: "treatments prices menu add-ons" },
     { key: "inspo", label: "Inspos", icon: ImageIcon, roles: ADMIN, names: ["inspos", "inspo"], keywords: "nail art photos designs gallery" },
-    { key: "reviews", label: "Reviews", icon: Star, roles: STAFF, badge: 2, names: ["reviews", "review"], keywords: "ratings feedback testimonials" },
+    { key: "reviews", label: "Reviews", icon: Star, roles: STAFF, names: ["reviews", "review"], keywords: "ratings feedback testimonials" },
   ]},
   { group: "Shop", items: [
-    { key: "shop", label: "Shop", icon: ShoppingBag, roles: STAFF, badge: 3, names: ["shop", "shopmanager"], keywords: "products orders stock inventory categories" },
+    { key: "shop", label: "Shop", icon: ShoppingBag, roles: STAFF, names: ["shop", "shopmanager"], keywords: "products orders stock inventory categories" },
   ]},
   { group: "Business", items: [
     { key: "staff", label: "Staff", icon: UserCog, roles: ADMIN, names: ["staff"], keywords: "team technicians schedules time off" },
@@ -267,7 +268,14 @@ const Pill = ({ children, tone = "pink" }) => {
   const tones = { pink: "bg-pink-100 text-pink-700", green: "bg-emerald-50 text-emerald-700", red: "bg-red-50 text-red-600", blue: "bg-sky-50 text-sky-700", amber: "bg-amber-50 text-amber-700" };
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>;
 };
-const STATUS_TONE = { Done: "green", Confirmed: "blue", Pending: "amber", Packed: "amber", Shipped: "blue", Delivered: "green" };
+const STATUS_TONE = { Done: "green", Confirmed: "blue", Pending: "amber", Packed: "amber", Shipped: "blue", Delivered: "green", Cancelled: "red", "No-show": "red", Published: "green", Draft: "amber", flagged: "amber", published: "green", pending: "amber" };
+const money = (n, currency = "KES") => `${currency} ${Number(n || 0).toLocaleString("en-KE")}`;
+const mediaUrl = (src) => {
+  if (!src) return "";
+  if (/^https?:/i.test(src)) return src;
+  return API_URL.replace(/\/api$/, "") + (src.startsWith("/") ? src : `/${src}`);
+};
+const initials = (name) => String(name || "AD").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "AD";
 
 const TextAction = ({ onClick, children }) => (
   <button onClick={onClick} className="text-sm font-medium text-plum hover:text-pink-600 hover:underline">{children}</button>
@@ -280,29 +288,13 @@ const PrimaryButton = ({ icon: Icon = Plus, onClick, children }) => (
 const Bar = ({ w = "w-24" }) => <span className={`block h-3 rounded-full bg-pink-100 ${w}`} />;
 
 /* =====================================================================
-   5. DASHBOARD HOME (placeholder data: replace with your API)
+   5. DASHBOARD HOME (live data from /api/admin/dashboard)
    ===================================================================== */
-const STATS = [
-  { label: "Bookings today", value: "12", delta: 8.2, go: ["bookings"], icon: CalendarDays },
-  { label: "Revenue this month", value: "£4,820", delta: 12.5, go: ["payments"], icon: Wallet },
-  { label: "Shop orders", value: "38", delta: -3.1, go: ["shop", "orders"], icon: ShoppingBag },
-  { label: "New customers", value: "21", delta: 25.5, go: ["customers"], icon: Users },
-];
-const BOOKINGS = [
-  { id: 1, time: "09:30", customer: "Customer name", service: "Gel manicure · 1h", staff: "Staff", status: "Done" },
-  { id: 2, time: "11:00", customer: "Customer name", service: "Acrylic infill · 1h 15m", staff: "Staff", status: "Confirmed", highlight: true, note: "Allergy note shows here" },
-  { id: 3, time: "13:00", customer: "Customer name", service: "Builder gel extensions · 2h", staff: "Staff", status: "Confirmed" },
-  { id: 4, time: "15:30", customer: "Customer name", service: "Pedicure · 1h", staff: "Staff", status: "Pending" },
-];
-const ORDERS = [
-  { id: "1042", customer: "Customer name", items: "2 items", total: "£34.00", status: "Packed" },
-  { id: "1041", customer: "Customer name", items: "1 item", total: "£12.00", status: "Shipped" },
-  { id: "1040", customer: "Customer name", items: "3 items", total: "£58.00", status: "Delivered" },
-];
-const LOW_STOCK = [{ id: 1, name: "Product name", left: 2 }, { id: 2, name: "Product name", left: 4 }, { id: 3, name: "Product name", left: 5 }];
-const REVIEWS = [{ id: 1, name: "Customer name", rating: 5, text: "Review text appears here." }, { id: 2, name: "Customer name", rating: 4, text: "Review text appears here." }, { id: 3, name: "Customer name", rating: 5, text: "Review text appears here." }];
+const SERVICE_COLORS = ["#A63F5D", "#F472B6", "#FBCFE8", "#F9A8D4"];
+const SERVICE_DOTS = ["bg-plum", "bg-pink-400", "bg-pink-200", "bg-pink-300"];
+const Empty = ({ children }) => <p className="py-8 text-center text-sm text-ink-muted">{children}</p>;
 
-function Hero({ go }) {
+function Hero({ go, name, summary }) {
   const h = new Date().getHours();
   const greeting = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const actions = [
@@ -311,16 +303,19 @@ function Hero({ go }) {
     { label: "Add product", icon: PackagePlus, to: ["shop", "products"] },
     { label: "Upload inspo", icon: ImagePlus, to: ["inspo"] },
   ];
+  const line = summary
+    ? `${summary.bookingsToday} booking${summary.bookingsToday === 1 ? "" : "s"} today · ${summary.ordersToPack} shop order${summary.ordersToPack === 1 ? "" : "s"} to pack · ${summary.reviewsToApprove} review${summary.reviewsToApprove === 1 ? "" : "s"} to approve`
+    : "Loading today’s salon numbers…";
   return (
     <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-pink-200/80 via-rose to-pink-50 p-6 lg:p-8">
       <span className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-pink-300/30" />
       <span className="pointer-events-none absolute -bottom-20 right-24 h-48 w-48 rounded-full bg-white/40" />
       <div className="relative">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-plum">
-          {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
+          {new Date().toLocaleDateString("en-KE", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Nairobi" })}
         </p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold text-ink">{greeting}, Admin</h1>
-        <p className="mt-1 text-sm text-ink-muted">12 bookings today · 3 shop orders to pack · 2 reviews to approve</p>
+        <h1 className="mt-2 font-serif text-3xl font-semibold text-ink">{greeting}, {name || "Admin"}</h1>
+        <p className="mt-1 text-sm text-ink-muted">{line}</p>
         <div className="mt-5 flex flex-wrap gap-2">
           {actions.map(({ label, icon: Icon, to }) => (
             <button key={label} onClick={() => go(...to)} className="inline-flex items-center gap-2 rounded-full border border-pink-200 bg-white/80 px-4 py-2 text-sm font-medium text-ink backdrop-blur hover:bg-white hover:text-plum">
@@ -333,18 +328,26 @@ function Hero({ go }) {
   );
 }
 
-function StatCards({ go }) {
+function StatCards({ go, stats, currency }) {
+  const cards = [
+    { key: "bookingsToday", label: "Bookings today", go: ["bookings"], icon: CalendarDays, format: (v) => String(v ?? 0) },
+    { key: "revenueMonth", label: "Revenue this month", go: ["payments"], icon: Wallet, format: (v) => money(v, currency) },
+    { key: "shopOrders", label: "Shop orders", go: ["shop", "orders"], icon: ShoppingBag, format: (v) => String(v ?? 0) },
+    { key: "newCustomers", label: "New customers", go: ["customers"], icon: Users, format: (v) => String(v ?? 0) },
+  ].filter((c) => stats?.[c.key] !== null);
   return (
     <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-      {STATS.map(({ label, value, delta, go: to, icon: Icon }) => {
-        const up = delta >= 0;
+      {cards.map(({ key, label, go: to, icon: Icon, format }) => {
+        const row = stats?.[key];
+        const delta = row?.delta;
+        const up = (delta ?? 0) >= 0;
         return (
-          <button key={label} onClick={() => go(...to)} className="group rounded-2xl border border-pink-100 bg-white p-4 text-left shadow-sm shadow-pink-100/40 transition hover:-translate-y-0.5 hover:border-pink-300">
+          <button key={key} onClick={() => go(...to)} className="group rounded-2xl border border-pink-100 bg-white p-4 text-left shadow-sm shadow-pink-100/40 transition hover:-translate-y-0.5 hover:border-pink-300">
             <div className="flex items-start justify-between">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-pink-100 text-pink-600"><Icon size={18} /></span>
-              <Pill tone={up ? "green" : "red"}><span className="inline-flex items-center gap-1">{up ? <TrendingUp size={12} /> : <TrendingDown size={12} />}{Math.abs(delta)}%</span></Pill>
+              {delta != null && delta !== 0 && <Pill tone={up ? "green" : "red"}><span className="inline-flex items-center gap-1">{up ? <TrendingUp size={12} /> : <TrendingDown size={12} />}{Math.abs(delta)}%</span></Pill>}
             </div>
-            <p className="mt-4 font-serif text-3xl font-semibold text-ink">{value}</p>
+            <p className="mt-4 font-serif text-3xl font-semibold text-ink">{row ? format(row.value) : "—"}</p>
             <p className="mt-0.5 flex items-center gap-1 text-sm text-ink-muted">{label} <ArrowUpRight size={14} className="opacity-0 transition group-hover:opacity-100" /></p>
           </button>
         );
@@ -353,140 +356,182 @@ function StatCards({ go }) {
   );
 }
 
-function RevenueChart() {
-  const months = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const services = [55, 80, 60, 90, 70, 85];
-  const shop = [20, 30, 25, 40, 35, 45];
+function RevenueChart({ rows, currency }) {
+  const months = rows || [];
+  const max = Math.max(1, ...months.flatMap((m) => [Number(m.services) || 0, Number(m.shop) || 0]));
   return (
     <Panel title="Revenue" action={<Pill>Last 6 months</Pill>} className="h-full">
       <div className="mb-3 flex gap-4 text-xs text-ink">
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-plum" />Services</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-pink-300" />Shop</span>
       </div>
-      <div className="flex h-52 items-end justify-between gap-3 border-b border-pink-100 px-2">
-        {months.map((m, i) => (
-          <div key={m} className="flex flex-1 items-end justify-center gap-1">
-            <div style={{ height: `${services[i]}%` }} className="w-3 rounded-t-full bg-plum" />
-            <div style={{ height: `${shop[i]}%` }} className="w-3 rounded-t-full bg-pink-300" />
+      {months.length === 0 ? <Empty>No revenue recorded yet.</Empty> : (
+        <>
+          <div className="flex h-52 items-end justify-between gap-3 border-b border-pink-100 px-2">
+            {months.map((m) => (
+              <div key={m.month} className="flex h-full flex-1 items-end justify-center gap-1" title={`${m.label}: ${money(m.services, currency)} services, ${money(m.shop, currency)} shop`}>
+                <div style={{ height: `${((Number(m.services) || 0) / max) * 100}%`, background: "#A63F5D" }} className="w-3 rounded-t-full" />
+                <div style={{ height: `${((Number(m.shop) || 0) / max) * 100}%`, background: "#F9A8D4" }} className="w-3 rounded-t-full" />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <div className="mt-2 flex justify-between px-2 text-xs text-ink-muted">{months.map((m) => <span key={m} className="flex-1 text-center">{m}</span>)}</div>
+          <div className="mt-2 flex justify-between px-2 text-xs text-ink-muted">{months.map((m) => <span key={m.month} className="flex-1 text-center">{m.label}</span>)}</div>
+        </>
+      )}
     </Panel>
   );
 }
 
-function TodaysBookings({ go }) {
+function TodaysBookings({ go, rows }) {
+  const list = rows || [];
   return (
     <Panel title="Today’s bookings" action={<TextAction onClick={() => go("bookings", "calendar")}>Calendar</TextAction>} className="h-full">
-      <ul className="space-y-2">
-        {BOOKINGS.map((b) => (
-          <li key={b.id} className={`flex items-start gap-3 rounded-xl border px-3 py-3 ${b.highlight ? "border-pink-300 bg-pink-50" : "border-pink-100 bg-blush/60"}`}>
-            <span className="w-11 pt-0.5 text-sm font-semibold text-ink">{b.time}</span>
-            <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">{b.customer} <Pill tone={STATUS_TONE[b.status]}>{b.status}</Pill></p>
-              <p className="truncate text-xs text-ink-muted">{b.service} · {b.staff}</p>
-              {b.note && <p className="mt-1 inline-flex items-center gap-1 text-xs text-red-700"><AlertTriangle size={12} /> {b.note}</p>}
-            </div>
-            <button onClick={() => go("bookings")} className="rounded-lg p-1.5 text-ink-muted hover:bg-white" aria-label="Edit booking"><Pencil size={14} /></button>
-          </li>
-        ))}
-      </ul>
+      {list.length === 0 ? <Empty>No bookings today.</Empty> : (
+        <ul className="space-y-2">
+          {list.map((b) => (
+            <li key={b.id} className={`flex items-start gap-3 rounded-xl border px-3 py-3 ${b.highlight ? "border-pink-300 bg-pink-50" : "border-pink-100 bg-blush/60"}`}>
+              <span className="w-11 pt-0.5 text-sm font-semibold text-ink">{b.time}</span>
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">{b.customer} <Pill tone={STATUS_TONE[b.statusLabel] || "pink"}>{b.statusLabel}</Pill></p>
+                <p className="truncate text-xs text-ink-muted">{b.service}{b.staff ? ` · ${b.staff}` : ""}</p>
+                {b.note && <p className="mt-1 inline-flex items-center gap-1 text-xs text-red-700"><AlertTriangle size={12} /> {b.note}</p>}
+              </div>
+              <button onClick={() => go("bookings")} className="rounded-lg p-1.5 text-ink-muted hover:bg-white" aria-label="Edit booking"><Pencil size={14} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Panel>
   );
 }
 
-function OrdersTable({ go }) {
+function OrdersTable({ go, rows, currency }) {
+  const list = rows || [];
   return (
     <Panel title="Recent shop orders" action={<TextAction onClick={() => go("shop", "orders")}>View all</TextAction>} className="h-full">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[480px] text-left text-sm">
-          <thead><tr className="bg-pink-50 text-xs text-ink-muted">{["Order", "Customer", "Items", "Total", "Status"].map((h) => <th key={h} className="px-3 py-2 font-medium first:rounded-l-lg last:rounded-r-lg">{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-pink-100 text-ink">
-            {ORDERS.map((o) => (
-              <tr key={o.id} className="hover:bg-pink-50/60">
-                <td className="px-3 py-3 font-medium"><button onClick={() => go("shop", "orders")} className="text-plum hover:underline">#{o.id}</button></td>
-                <td className="px-3 py-3">{o.customer}</td>
-                <td className="px-3 py-3 text-ink-muted">{o.items}</td>
-                <td className="px-3 py-3">{o.total}</td>
-                <td className="px-3 py-3"><Pill tone={STATUS_TONE[o.status]}>{o.status}</Pill></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {list.length === 0 ? <Empty>No shop orders yet.</Empty> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-left text-sm">
+            <thead><tr className="bg-pink-50 text-xs text-ink-muted">{["Order", "Customer", "Items", "Total", "Status"].map((h) => <th key={h} className="px-3 py-2 font-medium first:rounded-l-lg last:rounded-r-lg">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-pink-100 text-ink">
+              {list.map((o) => (
+                <tr key={o.id} className="hover:bg-pink-50/60">
+                  <td className="px-3 py-3 font-medium"><button onClick={() => go("shop", "orders")} className="text-plum hover:underline">#{o.number || o.id}</button></td>
+                  <td className="px-3 py-3">{o.customer}</td>
+                  <td className="px-3 py-3 text-ink-muted">{o.items} {o.items === 1 ? "item" : "items"}</td>
+                  <td className="px-3 py-3">{money(o.total, currency)}</td>
+                  <td className="px-3 py-3"><Pill tone={STATUS_TONE[o.statusLabel] || "pink"}>{o.statusLabel}</Pill></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Panel>
   );
 }
 
-function LowStock({ go }) {
+function LowStock({ go, rows }) {
+  const list = rows || [];
   return (
     <Panel title="Low stock" action={<TextAction onClick={() => go("shop", "stock")}>Stock</TextAction>} className="h-full">
-      <ul className="divide-y divide-pink-100">
-        {LOW_STOCK.map((p) => (
-          <li key={p.id} className="flex items-center gap-3 py-3">
-            <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-pink-100 to-pink-200" />
-            <button onClick={() => go("shop", "products")} className="flex-1 text-left text-sm text-ink hover:underline">{p.name}</button>
-            <Pill tone={p.left <= 2 ? "red" : "amber"}>{p.left} left</Pill>
-          </li>
-        ))}
-      </ul>
+      {list.length === 0 ? <Empty>No products are running low.</Empty> : (
+        <ul className="divide-y divide-pink-100">
+          {list.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 py-3">
+              <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-pink-100 to-pink-200" />
+              <button onClick={() => go("shop", "products")} className="flex-1 text-left text-sm text-ink hover:underline">{p.name}</button>
+              <Pill tone={p.left <= 2 ? "red" : "amber"}>{p.left} left</Pill>
+            </li>
+          ))}
+        </ul>
+      )}
     </Panel>
   );
 }
 
-function TopServices({ go }) {
-  const legend = [["Gel", "bg-plum"], ["Acrylic", "bg-pink-400"], ["Pedicure", "bg-pink-200"]];
+function TopServices({ go, data }) {
+  const items = data?.items || [];
+  let cursor = 0;
+  const stops = items.map((item, i) => {
+    const start = cursor;
+    cursor += Number(item.share) || 0;
+    return `${SERVICE_COLORS[i % SERVICE_COLORS.length]} ${start}% ${cursor}%`;
+  });
   return (
     <Panel title="Top services" action={<TextAction onClick={() => go("services")}>Services</TextAction>} className="h-full">
-      <div className="flex flex-col items-center gap-5">
-        <div className="grid h-32 w-32 place-items-center rounded-full" style={{ background: "conic-gradient(#A63F5D 0 50%, #F472B6 50% 82%, #FBCFE8 82% 100%)" }}>
-          <div className="grid h-20 w-20 place-items-center rounded-full bg-white text-center"><div><p className="font-serif text-xl font-semibold text-ink">145</p><p className="text-[11px] text-ink-muted">Bookings</p></div></div>
+      {items.length === 0 ? <Empty>No booked services in the last 30 days.</Empty> : (
+        <div className="flex flex-col items-center gap-5">
+          <div className="grid h-32 w-32 place-items-center rounded-full" style={{ background: `conic-gradient(${stops.join(", ")})` }}>
+            <div className="grid h-20 w-20 place-items-center rounded-full bg-white text-center"><div><p className="font-serif text-xl font-semibold text-ink">{data.total}</p><p className="text-[11px] text-ink-muted">Bookings</p></div></div>
+          </div>
+          <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-ink">
+            {items.map((item, i) => <li key={item.name} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${SERVICE_DOTS[i % SERVICE_DOTS.length]}`} />{item.name}</li>)}
+          </ul>
         </div>
-        <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-ink">
-          {legend.map(([l, c]) => <li key={l} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${c}`} />{l}</li>)}
-        </ul>
-      </div>
+      )}
     </Panel>
   );
 }
 
-function LatestReviews({ go }) {
+function LatestReviews({ go, rows }) {
+  const list = rows || [];
   return (
-    <Panel title="Latest reviews" action={<TextAction onClick={() => go("reviews", "pending")}>Moderate</TextAction>} className="h-full">
-      <ul className="space-y-3">
-        {REVIEWS.map((r) => (
-          <li key={r.id} className="rounded-xl bg-blush/60 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-ink">{r.name}</span>
-              <span className="flex text-pink-500">{Array.from({ length: 5 }).map((_, i) => <Star key={i} size={13} className={i < r.rating ? "fill-current" : "text-pink-200"} />)}</span>
-            </div>
-            <p className="mt-1 text-xs text-ink-muted">{r.text}</p>
-          </li>
-        ))}
-      </ul>
+    <Panel title="Latest reviews" action={<TextAction onClick={() => go("reviews")}>Moderate</TextAction>} className="h-full">
+      {list.length === 0 ? <Empty>No reviews posted yet.</Empty> : (
+        <ul className="space-y-3">
+          {list.map((r) => (
+            <li key={r.id} className="rounded-xl bg-blush/60 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-ink">{r.name}</span>
+                <span className="flex text-pink-500">{Array.from({ length: 5 }).map((_, i) => <Star key={i} size={13} className={i < r.rating ? "fill-current" : "text-pink-200"} />)}</span>
+              </div>
+              <p className="mt-1 text-xs text-ink-muted">{r.text}</p>
+              {r.images?.[0] && <img src={mediaUrl(r.images[0])} alt="" className="mt-2 h-16 w-16 rounded-lg object-cover" />}
+            </li>
+          ))}
+        </ul>
+      )}
     </Panel>
   );
 }
 
-function InspoPreview({ go }) {
+function InspoPreview({ go, rows }) {
+  const list = rows || [];
   return (
     <Panel title="Inspos" action={<TextAction onClick={() => go("inspo")}>Manage</TextAction>} className="h-full">
-      <div className="grid grid-cols-3 gap-3">
-        {Array.from({ length: 6 }).map((_, i) => <div key={i} className="aspect-square rounded-xl bg-gradient-to-br from-pink-100 via-rose to-pink-200" />)}
-      </div>
+      {list.length === 0 ? <Empty>No inspo photos uploaded yet.</Empty> : (
+        <div className="grid grid-cols-3 gap-3">
+          {list.map((p) => (
+            <button key={p.id} onClick={() => go("inspo")} className="relative aspect-square overflow-hidden rounded-xl bg-pink-100" title={p.title}>
+              {p.image ? <img src={mediaUrl(p.image)} alt={p.title || "Inspo"} className="h-full w-full object-cover" /> : null}
+              {p.status && p.status !== "Published" && <span className="absolute left-1.5 top-1.5"><Pill tone="amber">{p.status}</Pill></span>}
+            </button>
+          ))}
+        </div>
+      )}
     </Panel>
   );
 }
 
-function DashboardHome({ go }) {
+function DashboardHome({ go, data, error, loading, onRetry, name }) {
+  const currency = data?.business?.currency || "KES";
+  if (error) {
+    return (
+      <Panel title="Dashboard could not load">
+        <p className="text-sm text-ink-muted">{error}</p>
+        <button onClick={onRetry} className="mt-4 rounded-full border border-pink-200 px-4 py-2 text-sm hover:bg-pink-50">Try again</button>
+      </Panel>
+    );
+  }
+  if (loading && !data) return <div className="h-64 animate-pulse rounded-2xl bg-pink-100/60" />;
   return (
     <div className="space-y-6">
-      <Hero go={go} />
-      <StatCards go={go} />
-      <div className="grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2"><RevenueChart /></div><TodaysBookings go={go} /></div>
-      <div className="grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2"><OrdersTable go={go} /></div><LowStock go={go} /></div>
-      <div className="grid gap-6 lg:grid-cols-3"><TopServices go={go} /><LatestReviews go={go} /><InspoPreview go={go} /></div>
+      <Hero go={go} name={name} summary={data?.summary} />
+      <StatCards go={go} stats={data?.stats} currency={currency} />
+      <div className="grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2">{data?.revenue ? <RevenueChart rows={data.revenue} currency={currency} /> : <Panel title="Revenue"><Empty>Revenue is visible to admins.</Empty></Panel>}</div><TodaysBookings go={go} rows={data?.todaysBookings} /></div>
+      <div className="grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2"><OrdersTable go={go} rows={data?.recentOrders} currency={currency} /></div><LowStock go={go} rows={data?.lowStock} /></div>
+      <div className="grid gap-6 lg:grid-cols-3"><TopServices go={go} data={data?.topServices} /><LatestReviews go={go} rows={data?.latestReviews} /><InspoPreview go={go} rows={data?.inspos} /></div>
     </div>
   );
 }
@@ -654,13 +699,14 @@ function DevStrip({ expected, src, imported, onImport, onClear }) {
    8. NAVIGATION UI: permanent sidebar, jump search, topbar, breadcrumb
    ===================================================================== */
 /* Always visible. Full width (labels) from lg up, icon rail below lg. Never hides. */
-function Sidebar({ active, go, role, onLogout }) {
+function Sidebar({ active, go, role, onLogout, badges = {} }) {
   const can = (i) => i.roles.includes(role);
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter(can) })).filter((g) => g.items.length);
   const footer = FOOTER.filter(can);
 
   const Item = ({ i, quiet }) => {
     const on = active === i.key;
+    const badge = badges[i.key];
     return (
       <button
         onClick={() => go(i.key)}
@@ -673,9 +719,9 @@ function Sidebar({ active, go, role, onLogout }) {
       >
         <i.icon size={20} className="shrink-0" />
         <span className="hidden flex-1 text-left lg:inline">{i.label}</span>
-        {i.badge && (
+        {badge > 0 && (
           <>
-            <span className={`hidden rounded-full px-2 py-0.5 text-xs font-semibold lg:inline ${on ? "bg-white/25 text-white" : "bg-pink-200 text-plum-dark"}`}>{i.badge}</span>
+            <span className={`hidden rounded-full px-2 py-0.5 text-xs font-semibold lg:inline ${on ? "bg-white/25 text-white" : "bg-pink-200 text-plum-dark"}`}>{badge}</span>
             <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-pink-100 lg:hidden" />
           </>
         )}
@@ -754,15 +800,15 @@ function QuickJump({ targets, go }) {
   );
 }
 
-function Topbar({ targets, go }) {
+function Topbar({ targets, go, name, alerts }) {
   return (
     <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-pink-100 bg-white/90 px-4 py-3 backdrop-blur lg:px-8">
       <QuickJump targets={targets} go={go} />
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         <button onClick={() => go("bookings")} className="hidden rounded-full border border-pink-200 px-4 py-2 text-sm text-ink hover:bg-pink-50 md:inline-flex">Walk-in</button>
         <span className="hidden sm:block"><PrimaryButton icon={Plus} onClick={() => go("bookings")}>New booking</PrimaryButton></span>
-        <button className="relative rounded-full p-2 text-ink hover:bg-pink-50" aria-label="Notifications"><Bell size={18} /><span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-pink-500" /></button>
-        <div className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-pink-200 to-pink-300 text-sm font-semibold text-plum-dark">AD</div>
+        <button onClick={() => go("bookings")} className="relative rounded-full p-2 text-ink hover:bg-pink-50" aria-label="Notifications"><Bell size={18} />{alerts > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-pink-500" />}</button>
+        <div className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-pink-200 to-pink-300 text-sm font-semibold text-plum-dark">{initials(name)}</div>
       </div>
     </header>
   );
@@ -790,10 +836,31 @@ const parseHash = () => {
   return { key, tab };
 };
 
-export default function AdminDashboard({ role = "admin", onLogout = () => {} }) {
+export default function AdminDashboard({ role: roleProp = "admin", onLogout }) {
+  const { user, role: authRole } = useAuth();
+  const role = String(authRole || roleProp || "admin").toLowerCase();
+  const displayName = user?.name || user?.email?.split("@")[0] || "Admin";
   const items = ALL.filter((i) => i.roles.includes(role));
   const [loc, setLoc] = useState(parseHash);
   const [imports, setImports] = useState({}); // { "shop/orders": { name, rows } }
+  const [dash, setDash] = useState(null);
+  const [dashErr, setDashErr] = useState("");
+  const [dashLoading, setDashLoading] = useState(true);
+
+  const loadDash = () => {
+    setDashLoading(true);
+    setDashErr("");
+    api.get("/admin/dashboard")
+      .then((data) => { setDash(data); setDashErr(""); })
+      .catch((err) => setDashErr(err.message || "Could not load the dashboard."))
+      .finally(() => setDashLoading(false));
+  };
+
+  const handleLogout = () => {
+    clearSession();
+    if (onLogout) onLogout();
+    else window.location.assign("/admin/login");
+  };
 
   useEffect(() => {
     const onHash = () => setLoc(parseHash());
@@ -807,6 +874,7 @@ export default function AdminDashboard({ role = "admin", onLogout = () => {} }) 
   const imported = imports[importKey];
 
   useEffect(() => { window.scrollTo(0, 0); }, [item.key]);
+  useEffect(() => { loadDash(); }, [item.key === "dashboard"]);
 
   // The single navigation function: go("shop", "orders")
   const go = (key, tab) => { window.location.hash = tab ? `${key}/${tab}` : key; };
@@ -826,9 +894,9 @@ export default function AdminDashboard({ role = "admin", onLogout = () => {} }) 
 
   return (
     <div className="flex min-h-screen bg-gradient-to-b from-pink-50/70 to-blush font-sans text-ink">
-      <Sidebar active={item.key} go={go} role={role} onLogout={onLogout} />
+      <Sidebar active={item.key} go={go} role={role} onLogout={handleLogout} badges={dash?.badges || {}} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar targets={targets} go={go} />
+        <Topbar targets={targets} go={go} name={displayName} alerts={(dash?.badges?.bookings || 0) + (dash?.badges?.reviews || 0) + (dash?.badges?.shop || 0)} />
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-8">
           <Breadcrumb item={item} tab={loc.tab} go={go} />
           {DEV_TOOLS && (
@@ -843,7 +911,7 @@ export default function AdminDashboard({ role = "admin", onLogout = () => {} }) 
               </Suspense>
             </PageBoundary>
           ) : item.key === "dashboard" ? (
-            <DashboardHome go={go} />
+            <DashboardHome go={go} data={dash} error={dashErr} loading={dashLoading} onRetry={loadDash} name={displayName} />
           ) : (
             <SectionPage item={item} tab={tabKey} go={go} imported={imported} />
           )}
