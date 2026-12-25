@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useServiceMenu } from "../services/useServices.jsx";
 
 /* ------------------------------------------------------------------
    Lumière Nail Spa – Footer (React + Tailwind CSS)
@@ -12,13 +13,11 @@ const PHONE = "+254 700 000 000";
 const PHONE_HREF = "tel:+254700000000";
 const EMAIL = "hello@lumierenailspa.co.ke";
 
-const SERVICES = [
-  { label: "Manicures", href: "#manicure" },
-  { label: "Pedicures", href: "#pedicure" },
-  { label: "Acrylics & Extensions", href: "#acrylics" },
-  { label: "Nail Art", href: "#nail-art" },
-  { label: "Spa Add-ons", href: "#spa" },
-  { label: "Bridal & Events", href: "#bridal" },
+const FALLBACK_SERVICES = [
+  { label: "Nails", href: "/services/nails" },
+  { label: "Lashes", href: "/services/lashes" },
+  { label: "Makeup", href: "/services/makeup" },
+  { label: "Brows", href: "/services/brows" },
 ];
 
 const EXPLORE = [
@@ -90,6 +89,10 @@ const FooterLink = ({ href, children }) => (
 export default function Footer() {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState("idle"); // idle | loading | success | error
+  const { pages } = useServiceMenu();
+  const SERVICES = pages.length
+    ? pages.map((s) => ({ label: s.title, href: `/services/${s.slug}` }))
+    : FALLBACK_SERVICES;
 
   const handleSubmit = async (e) => {
     e.preventDefault();

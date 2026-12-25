@@ -160,7 +160,10 @@ export const SERVICES = [
 ];
 
 export const getService = (slug) => SERVICES.find((s) => s.slug === slug);
-export const fromPrice = (s) => Math.min(...s.options.map((o) => o.price));
+export const fromPrice = (s) => {
+  const prices = (s.options || []).map((o) => o.price);
+  return prices.length ? Math.min(...prices) : 0;
+};
 
 // Shape the navbar expects for its Services menu.
 export const NAV_SERVICES = SERVICES.map((s) => ({

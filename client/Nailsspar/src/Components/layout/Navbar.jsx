@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { NAV_SERVICES, PHONE, PHONE_HREF } from "../data/Services";
+import { useServiceMenu } from "../services/useServices.jsx";
 
 const BOOKING = "/booking";
 
@@ -13,7 +14,7 @@ const MORE = [
   { icon: "📍", title: "Contact & Location", desc: "Hours, map, directions", href: "/more/#contact" },
 ];
 
-const NAV = [
+const NAV_BASE = [
   { type: "link", label: "Home", href: "/home" },
   { type: "menu", key: "services", label: "/services", items: NAV_SERVICES, mega: true, allHref: "/services", base: "/services" },
   { type: "link", label: "Inspo", href: "/inspo" },
@@ -68,6 +69,8 @@ const Logo = ({ light = false }) => (
 
 export default function Navbar() {
   const { pathname } = useLocation();
+  const { nav } = useServiceMenu();
+  const NAV = NAV_BASE.map((item) => (item.key === "services" ? { ...item, items: nav } : item));
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
