@@ -42,6 +42,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Plus, Search, X, Pencil, Trash2, ArrowUp, ArrowDown, ImagePlus, AlertTriangle, Archive, RotateCcw } from "lucide-react";
+import { api, API_URL } from "../sections/adminApi.jsx";
 
 /* =====================================================================
    1. CONSTANTS + HELPERS
@@ -65,7 +66,9 @@ const smallBtn = "rounded-full px-2.5 py-1 text-xs font-medium";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
-const money = (n) => `£${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const money = (n) => `KES ${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const API_ORIGIN = new URL(API_URL, window.location.origin).origin;
+const imgSrc = (p) => (p && String(p).startsWith("/uploads/") ? API_ORIGIN + p : p);
 const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return toISO(d); };
 const fmtDate = (s) => (s ? new Date(`${s}T00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
@@ -207,7 +210,7 @@ const StockPill = ({ p }) => { const s = stockState(p); return s === "out" ? <Pi
 
 function Thumb({ p, cat, size = "h-11 w-11" }) {
   return p.images[0]
-    ? <img src={p.images[0]} alt="" className={`${size} shrink-0 rounded-lg object-cover`} />
+    ? <img src={imgSrc(p.images[0])} alt="" className={`${size} shrink-0 rounded-lg object-cover`} />
     : <span className={`${size} grid shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#fde3e8] to-[#f7cdd6] text-lg`}>{cat?.icon || "🛍️"}</span>;
 }
 
@@ -292,9 +295,9 @@ function ProductDrawer({ initial, isNew, cats, products, isAdmin, usedInOrders, 
         {section === "pricing" && (<>
           {hasOptions && <p className="rounded-xl bg-pink-50 px-4 py-3 text-xs text-ink-muted">This product has options, so price, SKU and stock are set per option on the Options tab. The shop shows “from {money(lowestPrice(d))}”.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Price (£)"><input type="number" min="0" step="0.01" value={d.price} disabled={hasOptions} onChange={(e) => set({ price: e.target.value })} className={inputCls} /></Field>
-            <Field label="Compare-at price (£)" hint="Higher original price. Shows as a sale."><input type="number" min="0" step="0.01" value={d.compareAt} onChange={(e) => set({ compareAt: e.target.value })} className={inputCls} /></Field>
-            {isAdmin && <Field label="Cost price (£)" hint={margin !== null ? `Margin about ${margin}%` : "Only admins see this."}><input type="number" min="0" step="0.01" value={d.cost} onChange={(e) => set({ cost: e.target.value })} className={inputCls} /></Field>}
+            <Field label="Price (KES)"><input type="number" min="0" step="0.01" value={d.price} disabled={hasOptions} onChange={(e) => set({ price: e.target.value })} className={inputCls} /></Field>
+            <Field label="Compare-at price (KES)" hint="Higher original price. Shows as a sale."><input type="number" min="0" step="0.01" value={d.compareAt} onChange={(e) => set({ compareAt: e.target.value })} className={inputCls} /></Field>
+            {isAdmin && <Field label="Cost price (KES)" hint={margin !== null ? `Margin about ${margin}%` : "Only admins see this."}><input type="number" min="0" step="0.01" value={d.cost} onChange={(e) => set({ cost: e.target.value })} className={inputCls} /></Field>}
             <Field label="SKU"><span className="flex gap-2"><input value={d.sku} disabled={hasOptions} onChange={(e) => set({ sku: e.target.value })} className={inputCls} /><button type="button" onClick={makeSku} disabled={hasOptions} className="rounded-lg border border-pink-200 px-3 text-xs text-ink hover:bg-pink-50 disabled:opacity-40">Generate</button></span></Field>
             <Field label="In stock"><input type="number" min="0" value={hasOptions ? totalStock(d) : d.stock} disabled={hasOptions} onChange={(e) => set({ stock: e.target.value })} className={inputCls} /></Field>
             <Field label="Reorder at" hint="Flagged as low at or below this."><input type="number" min="0" value={d.reorderAt} onChange={(e) => set({ reorderAt: e.target.value })} className={inputCls} /></Field>
@@ -315,7 +318,7 @@ function ProductDrawer({ initial, isNew, cats, products, isAdmin, usedInOrders, 
             <datalist id="option-types">{OPTION_TYPES.map((t) => <option key={t} value={t} />)}</datalist>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[460px] text-left text-sm">
-                <thead><tr className="text-xs text-ink-muted"><th className="pb-1 font-medium">{d.optionName || "Option"}</th><th className="pb-1 font-medium">SKU</th><th className="pb-1 font-medium">Price £</th><th className="pb-1 font-medium">Stock</th><th /></tr></thead>
+                <thead><tr className="text-xs text-ink-muted"><th className="pb-1 font-medium">{d.optionName || "Option"}</th><th className="pb-1 font-medium">SKU</th><th className="pb-1 font-medium">Price KES</th><th className="pb-1 font-medium">Stock</th><th /></tr></thead>
                 <tbody>
                   {d.variants.map((v) => (
                     <tr key={v.id}>
@@ -338,7 +341,7 @@ function ProductDrawer({ initial, isNew, cats, products, isAdmin, usedInOrders, 
           <div className="grid grid-cols-3 gap-3">
             {d.images.map((src, i) => (
               <div key={i} className="group relative overflow-hidden rounded-xl border border-pink-100">
-                <img src={src} alt={`${d.name || "Product"} ${i + 1}`} className="aspect-square w-full object-cover" />
+                <img src={imgSrc(src)} alt={`${d.name || "Product"} ${i + 1}`} className="aspect-square w-full object-cover" />
                 {i === 0 && <span className="absolute left-1.5 top-1.5"><Pill tone="green">Main</Pill></span>}
                 <div className="absolute inset-x-0 bottom-0 flex justify-between bg-white/90 p-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100">
                   <button disabled={i === 0} onClick={() => set({ images: [src, ...d.images.filter((_, j) => j !== i)] })} className="rounded px-1.5 py-0.5 text-xs text-ink hover:bg-pink-50 disabled:opacity-40">Make main</button>
@@ -651,10 +654,10 @@ function StockTab({ products, orders, log, onAdjust }) {
    ===================================================================== */
 const ShopManager = ({ role = "admin", tab = "products", setTab = () => {}, importedRows }) => {
   const isAdmin = role === "admin";
-  const [cats, setCats] = useState(SEED_CATS);
-  const [products, setProducts] = useState(SEED_PRODUCTS);
-  const [orders, setOrders] = useState(SEED_ORDERS);
-  const [log, setLog] = useState(SEED_LOG);
+  const [cats, setCats] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [log, setLog] = useState([]);
   const [drawer, setDrawer] = useState(null);       // { draft, isNew }
   const [catForm, setCatForm] = useState(null);
   const [catDelete, setCatDelete] = useState(null);
@@ -666,6 +669,21 @@ const ShopManager = ({ role = "admin", tab = "products", setTab = () => {}, impo
   const current = TABS.some((t) => t.key === tab) ? tab : "products";
   const openOrder = orders.find((o) => o.id === orderId);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3500); return () => clearTimeout(t); }, [toast]);
+
+  const reload = async () => {
+    const [c, p, o, l] = await Promise.all([
+      api.get("/admin/shop/categories"),
+      api.get("/admin/shop/products", { query: { limit: 200 } }),
+      api.get("/admin/shop/orders", { query: { limit: 200 } }),
+      api.get("/admin/shop/stock/log"),
+    ]);
+    setCats(c.items || []);
+    setProducts(p.items || []);
+    setOrders(o.items || []);
+    setLog(l.items || []);
+  };
+
+  useEffect(() => { reload().catch((err) => setToast(err.message || "Could not load the shop.")); }, []);
 
   /* Dev import: affects the tab you are on (memory only) */
   useEffect(() => {
@@ -701,38 +719,88 @@ const ShopManager = ({ role = "admin", tab = "products", setTab = () => {}, impo
   }, [importedRows]);
 
   /* Products */
-  const saveProduct = (rec) => {
-    setProducts((ps) => (ps.some((p) => p.id === rec.id) ? ps.map((p) => (p.id === rec.id ? rec : p)) : [rec, ...ps]));
-    setToast(drawer.isNew ? `${rec.name} added${rec.status === "Draft" ? " as a draft" : ""}` : "Product saved"); setDrawer(null);
+  const uploadImages = async (images) => {
+    const kept = [];
+    const fresh = [];
+    for (const src of images || []) {
+      if (String(src).startsWith("data:")) fresh.push(src);
+      else kept.push(src);
+    }
+    if (fresh.length) {
+      const fd = new FormData();
+      for (const [i, src] of fresh.entries()) {
+        const blob = await (await fetch(src)).blob();
+        fd.append("images", blob, `photo-${i}.jpg`);
+      }
+      const up = await api.post("/admin/shop/uploads", fd);
+      kept.push(...(up.urls || []));
+    }
+    return kept;
   };
-  const toggleStatus = (p) => { setProducts((ps) => ps.map((x) => (x.id === p.id ? { ...x, status: p.status === "Active" ? "Draft" : "Active" } : x))); setToast(`${p.name} ${p.status === "Active" ? "hidden from shop" : "is now live"}`); };
-  const archive = (p) => { const to = p.status === "Archived" ? "Draft" : "Archived"; setProducts((ps) => ps.map((x) => (x.id === p.id ? { ...x, status: to } : x))); setToast(to === "Archived" ? `${p.name} archived` : `${p.name} restored as a draft`); setDrawer(null); };
-  const deleteProduct = (p) => { setProducts((ps) => ps.filter((x) => x.id !== p.id)); setToast(`${p.name} deleted`); setDrawer(null); };
+
+  const saveProduct = async (rec) => {
+    try {
+      const images = await uploadImages(rec.images);
+      const payload = { ...rec, images, categoryId: Number(rec.categoryId) };
+      if (drawer.isNew) await api.post("/admin/shop/products", payload);
+      else await api.put(`/admin/shop/products/${rec.id}`, payload);
+      await reload();
+      setToast(drawer.isNew ? `${rec.name} added${rec.status === "Draft" ? " as a draft" : ""}` : "Product saved"); setDrawer(null);
+    } catch (err) { setToast(err.message || "Could not save that product."); }
+  };
+  const toggleStatus = async (p) => {
+    try { await api.patch(`/admin/shop/products/${p.id}/status`, { status: p.status === "Active" ? "Draft" : "Active" }); await reload(); setToast(`${p.name} ${p.status === "Active" ? "hidden from shop" : "is now live"}`); }
+    catch (err) { setToast(err.message || "Could not update that product."); }
+  };
+  const archive = async (p) => {
+    const to = p.status === "Archived" ? "Draft" : "Archived";
+    try { await api.patch(`/admin/shop/products/${p.id}/status`, { status: to }); await reload(); setToast(to === "Archived" ? `${p.name} archived` : `${p.name} restored as a draft`); setDrawer(null); }
+    catch (err) { setToast(err.message || "Could not archive that product."); }
+  };
+  const deleteProduct = async (p) => {
+    try { await api.delete(`/admin/shop/products/${p.id}`); await reload(); setToast(`${p.name} deleted`); setDrawer(null); }
+    catch (err) { setToast(err.message || "Could not delete that product."); }
+  };
 
   /* Categories */
-  const saveCategory = (rec) => { setCats((cs) => (cs.some((c) => c.id === rec.id) ? cs.map((c) => (c.id === rec.id ? rec : c)) : [...cs, rec])); setToast(catForm.isNew ? `${rec.name} added` : "Category saved"); setCatForm(null); };
-  const moveCat = (id, dir) => setCats((cs) => { const i = cs.findIndex((c) => c.id === id), j = i + dir; if (j < 0 || j >= cs.length) return cs; const n = [...cs]; [n[i], n[j]] = [n[j], n[i]]; return n; });
-  const confirmDeleteCat = (target) => {
-    if (target) setProducts((ps) => ps.map((p) => (p.categoryId === catDelete.id ? { ...p, categoryId: target } : p)));
-    setCats((cs) => cs.filter((c) => c.id !== catDelete.id)); setToast(`${catDelete.name} deleted`); setCatDelete(null);
+  const saveCategory = async (rec) => {
+    try {
+      if (catForm.isNew) await api.post("/admin/shop/categories", rec);
+      else await api.put(`/admin/shop/categories/${rec.id}`, rec);
+      await reload();
+      setToast(catForm.isNew ? `${rec.name} added` : "Category saved"); setCatForm(null);
+    } catch (err) { setToast(err.message || "Could not save that category."); }
+  };
+  const moveCat = async (id, dir) => {
+    try { await api.post(`/admin/shop/categories/${id}/move`, { direction: dir < 0 ? "up" : "down" }); await reload(); }
+    catch (err) { setToast(err.message || "Could not move that category."); }
+  };
+  const confirmDeleteCat = async (target) => {
+    try {
+      await api.delete(`/admin/shop/categories/${catDelete.id}`, { query: target ? { moveTo: target } : undefined });
+      await reload();
+      setToast(`${catDelete.name} deleted`); setCatDelete(null);
+    } catch (err) { setToast(err.message || "Could not delete that category."); }
   };
 
   /* Stock */
-  const adjust = (unit, after, reason, note) => {
-    setProducts((ps) => ps.map((p) => (p.id === unit.pid ? applyStock(p, unit.vid, () => after) : p)));
-    setLog((l) => [{ id: uid(), date: toISO(new Date()), label: unit.label, delta: after - unit.stock, reason, note }, ...l]);
-    setStockUnit(null); setToast(`${unit.label}: ${after} in stock`);
+  const adjust = async (unit, after, reason, note) => {
+    try {
+      await api.post("/admin/shop/stock/adjust", { productId: unit.pid, variantId: unit.vid, mode: "set", quantity: after, reason, note });
+      await reload();
+      setStockUnit(null); setToast(`${unit.label}: ${after} in stock`);
+    } catch (err) { setToast(err.message || "Could not update stock."); }
   };
 
   /* Orders */
-  const advance = (o) => { const a = nextAction(o); if (!a) return; setOrders((os) => os.map((x) => (x.id === o.id ? { ...x, status: a.to } : x))); setToast(`Order #${o.id} ${a.to === "Delivered" && o.delivery !== "Delivery" ? "collected" : a.to.toLowerCase()}`); };
-  const cancelOrder = (o, restock) => {
-    if (restock) {
-      setProducts((ps) => ps.map((p) => o.items.filter((it) => it.productId === p.id).reduce((acc, it) => applyStock(acc, it.variantId, (s) => s + it.qty), p)));
-      setLog((l) => [...o.items.filter((it) => it.productId).map((it) => ({ id: uid(), date: toISO(new Date()), label: it.name, delta: it.qty, reason: "Order cancelled", note: `#${o.id}` })), ...l]);
-    }
-    setOrders((os) => os.map((x) => (x.id === o.id ? { ...x, status: "Cancelled" } : x)));
-    setCancelling(null); setOrderId(null); setToast(`Order #${o.id} cancelled${restock ? ", stock restored" : ""}`);
+  const advance = async (o) => {
+    const a = nextAction(o); if (!a) return;
+    try { await api.post(`/admin/shop/orders/${o.id}/advance`); await reload(); setToast(`Order #${o.number || o.id} ${a.to === "Delivered" && o.delivery !== "Delivery" ? "collected" : a.to.toLowerCase()}`); }
+    catch (err) { setToast(err.message || "Could not update that order."); }
+  };
+  const cancelOrder = async (o, restock) => {
+    try { await api.post(`/admin/shop/orders/${o.id}/cancel`, { restock }); await reload(); setCancelling(null); setOrderId(null); setToast(`Order #${o.number || o.id} cancelled${restock ? ", stock restored" : ""}`); }
+    catch (err) { setToast(err.message || "Could not cancel that order."); }
   };
 
   const action = current === "products" ? <button onClick={() => setDrawer({ draft: blankProduct(cats[0]?.id), isNew: true })} className={solidBtn}><Plus size={16} /> Add product</button>

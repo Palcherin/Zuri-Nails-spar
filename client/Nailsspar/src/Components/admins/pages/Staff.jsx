@@ -27,6 +27,7 @@
  * TODO for production: replace the SEED_* data and the setX calls with your API.
  */
 import { useEffect, useState } from "react";
+import { api } from "../sections/adminApi.jsx";
 import { Plus, Search, X, Pencil, UserX, UserCheck, Trash2, CalendarOff, Check, AlertTriangle, Star, Camera } from "lucide-react";
 
 /* =====================================================================
@@ -626,9 +627,9 @@ const Staff = ({ role = "admin", tab = "team", setTab = () => {}, importedRows }
   const isAdmin = role === "admin";
   const today = toISO(new Date());
 
-  const [artists, setArtists] = useState(SEED_ARTISTS);
-  const [leaves, setLeaves] = useState(SEED_LEAVES);
-  const [bookings, setBookings] = useState(SEED_BOOKINGS);
+  const [artists, setArtists] = useState([]);
+  const [leaves, setLeaves] = useState([]);
+  const [bookings, setBookings] = useState([]);
   const [drawer, setDrawer] = useState(null);       // { artist, isNew }
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [flow, setFlow] = useState(null);           // conflict dialog: deactivate or approve
@@ -640,6 +641,14 @@ const Staff = ({ role = "admin", tab = "team", setTab = () => {}, importedRows }
   const stamp = { changedBy: isAdmin ? "Admin" : "Staff", changedAt: today };
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3500); return () => clearTimeout(t); }, [toast]);
+
+  const reload = () => api.get("/admin/artists").then((d) => {
+    setArtists(Array.isArray(d.artists) ? d.artists : []);
+    setLeaves(Array.isArray(d.leaves) ? d.leaves : []);
+    setBookings(Array.isArray(d.bookings) ? d.bookings : []);
+  }).catch(() => { setArtists([]); setLeaves([]); setBookings([]); });
+
+  useEffect(() => { reload(); }, []);
 
   /* Dev import: Team tab fills artists, Time off tab fills leave (held in memory only) */
   useEffect(() => {
@@ -673,17 +682,27 @@ const Staff = ({ role = "admin", tab = "team", setTab = () => {}, importedRows }
   };
 
   /* Actions */
-  const saveArtist = (a) => {
+  const saveArtist = async (a) => {
     const rec = { ...a, ...stamp };
-    setArtists((list) => (list.some((x) => x.id === rec.id) ? list.map((x) => (x.id === rec.id ? rec : x)) : [...list, rec]));
-    setDrawer(null);
-    setToast(drawer?.isNew ? `${rec.name} added` : "Changes saved");
+    try {
+      if (drawer?.isNew) await api.post("/admin/artists", rec);
+      else await api.put(`/admin/artists/${rec.id}`, rec);
+      await reload();
+      setDrawer(null);
+      setToast(drawer?.isNew ? `${rec.name} added` : "Changes saved");
+    } catch (err) { setToast(err.message || "Could not save that artist."); }
   };
-  const changeHours = (id, i, h) => setArtists((list) => list.map((a) => (a.id === id ? { ...a, ...stamp, hours: a.hours.map((x, j) => (j === i ? h : x)) } : a)));
+  const changeHours = async (id, i, h) => {
+    const artist = artists.find((a) => a.id === id);
+    if (!artist) return;
+    const hours = artist.hours.map((x, j) => (j === i ? h : x));
+    setArtists((list) => list.map((a) => (a.id === id ? { ...a, ...stamp, hours } : a)));
+    try { await api.put(`/admin/artists/${id}`, { ...artist, hours }); } catch { reload(); }
+  };
 
-  const commitDeactivate = (a, choices) => {
+  const commitDeactivate = async (a, choices) => {
     const msg = applyChoices(choices);
-    setArtists((list) => list.map((x) => (x.id === a.id ? { ...x, ...stamp, active: false } : x)));
+    try { await api.patch(`/admin/artists/${a.id}/active`, { active: false }); await reload(); } catch { /* keep current */ }
     setFlow(null); setDrawer(null);
     setToast(`${a.name} deactivated${Object.keys(choices).length ? ` (${msg})` : ""}`);
   };
@@ -693,15 +712,15 @@ const Staff = ({ role = "admin", tab = "team", setTab = () => {}, importedRows }
     if (!conflicts.length) return commitDeactivate(a, {});
     setFlow({ type: "deactivate", artist: a, conflicts, excludeId: a.id });
   };
-  const reactivate = (a) => {
-    setArtists((list) => list.map((x) => (x.id === a.id ? { ...x, ...stamp, active: true } : x)));
+  const reactivate = async (a) => {
+    try { await api.patch(`/admin/artists/${a.id}/active`, { active: true }); await reload(); } catch { /* keep current */ }
     setDrawer(null); setToast(`${a.name} reactivated`);
   };
   const toggleActive = (a) => (a.active ? startDeactivate(a) : reactivate(a));
 
-  const commitLeave = (leave, isNew, choices) => {
+  const commitLeave = async (leave, isNew, choices) => {
     const msg = applyChoices(choices);
-    setLeaves((ls) => (isNew ? [...ls, { ...leave, status: "Approved" }] : ls.map((l) => (l.id === leave.id ? { ...l, status: "Approved" } : l))));
+    try { await api.post("/admin/artists/leaves", { ...leave, status: "Approved" }); await reload(); } catch { /* keep current */ }
     setFlow(null); setLeaveOpen(false);
     setToast(`Leave ${isNew ? "added" : "approved"}${Object.keys(choices).length ? ` (${msg})` : ""}`);
   };
@@ -711,10 +730,10 @@ const Staff = ({ role = "admin", tab = "team", setTab = () => {}, importedRows }
     setFlow({ type: "leave", leave, isNew, conflicts, excludeId: leave.artistId });
   };
 
-  const confirmDelete = () => {
-    setArtists((list) => list.filter((a) => a.id !== del.id));
-    setLeaves((ls) => ls.filter((l) => l.artistId !== del.id));
-    setToast(`${del.name} deleted`); setDel(null); setTyped(""); setDrawer(null);
+  const confirmDelete = async () => {
+    try { await api.delete(`/admin/artists/${del.id}`); await reload(); setToast(`${del.name} deleted`); }
+    catch (err) { setToast(err.message || "Could not delete that artist."); }
+    setDel(null); setTyped(""); setDrawer(null);
   };
 
   const importedCount = importedRows?.length && current === "team" ? importedRows.length : 0;
@@ -743,8 +762,8 @@ const Staff = ({ role = "admin", tab = "team", setTab = () => {}, importedRows }
       {current === "timeoff" && (
         <TimeOffTab artists={artists} leaves={leaves}
           onApprove={(l) => startLeave(l, false)}
-          onDecline={(l) => setLeaves((ls) => ls.map((x) => (x.id === l.id ? { ...x, status: "Declined" } : x)))}
-          onRemove={(l) => { setLeaves((ls) => ls.filter((x) => x.id !== l.id)); setToast("Leave removed"); }} />
+          onDecline={async (l) => { try { await api.post("/admin/artists/leaves", { ...l, status: "Declined" }); await reload(); } catch { /* keep */ } }}
+          onRemove={async (l) => { try { await api.delete(`/admin/artists/leaves/${l.id}`); await reload(); setToast("Leave removed"); } catch { /* keep */ } }} />
       )}
       {current === "performance" && <PerformanceTab artists={artists} />}
 

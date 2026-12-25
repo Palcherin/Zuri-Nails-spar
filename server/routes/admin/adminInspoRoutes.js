@@ -81,4 +81,4 @@ export default router;
 
 /* ---------------- public gallery ---------------- */
 export const publicGalleryRouter = Router();
-publicGalleryRouter.get("/admin/inspo", inspo.publicList);
+publicGalleryRouter.get("/inspo", inspo.publicList);

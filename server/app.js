@@ -1,5 +1,6 @@
 import express from 'express'
 import cors from 'cors'
+import path from 'node:path'
 import routes from './routes/index.js'
 import adminRoutes from './routes/adminRoutes.js'
 import catalogRoutes from './routes/catalogRoutes.js'
@@ -13,10 +14,14 @@ import reviewRoutes from './routes/reviewRoutes.js'
 import contactRoutes from './routes/contactRoutes.js'
 import authRoutes from './routes/authRoutes.js'
 import customerRoutes from './routes/customerRoutes.js'
+import artistPublicRoutes from './routes/artistPublicRoutes.js'
+import { publicShopRouter } from './routes/admin/shopRoutes.js'
+import { publicGalleryRouter } from './routes/admin/adminInspoRoutes.js'
 
 const app = express()
 app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:5174'] }))
 app.use(express.json({ limit: '50kb' }))
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')))
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }))
 
@@ -28,6 +33,9 @@ app.use('/api/heroslides', heroslidesRoutes)
 app.use('/api/hero-slides', heroslidesRoutes)
 app.use('/api/services', serviceRoutes)
 app.use('/api/reviews', reviewRoutes)
+app.use('/api/artists', artistPublicRoutes)
+app.use('/api/shop', publicShopRouter)
+app.use('/api/gallery', publicGalleryRouter)
 app.use('/api/contact', contactRoutes)
 app.use('/api/auth', authRoutes)
 app.use('/api/catalog', catalogRoutes)   // the booking page's services, artists and looks

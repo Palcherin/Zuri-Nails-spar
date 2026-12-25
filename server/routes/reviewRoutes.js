@@ -1,73 +1,66 @@
-/* Mount it in your Express app (ESM, with express.json() already in use):
-
-     import reviewRoutes from './routes/reviewRoutes.js';
-     app.use('/api/reviews', reviewRoutes);
-
-   The Review component calls GET and POST /api/reviews. The other routes are for the admin
-   dashboard and need ADMIN_API_KEY in .env plus an x-admin-key header
-   (allow it in CORS: allowedHeaders: ['Content-Type', 'x-admin-key']).
-
-   Behind a proxy or cPanel/Passenger, add  app.set('trust proxy', 1)  so the posting limit below
-   counts each visitor's own IP instead of the proxy's. */
-import { Router } from 'express';
-import { timingSafeEqual } from 'node:crypto';
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import { Router } from 'express'
 import {
   getPublicReviews,
   createReview,
-  getAllReviews,
-  updateReviewStatus,
-  deleteReview,
-} from '../controllers/reviewControllers.js';
+} from '../controllers/reviewControllers.js'
+import { UPLOAD_DIR } from '../models/Review.js'
 
-// Simple admin guard. Swap for your real admin auth if you have one.
-const requireAdmin = (req, res, next) => {
-  const expected = process.env.ADMIN_API_KEY;
-  if (!expected) return res.status(500).json({ success: false, message: 'ADMIN_API_KEY is not configured' });
-  const given = Buffer.from(String(req.get('x-admin-key') || ''));
-  const want = Buffer.from(expected);
-  if (given.length !== want.length || !timingSafeEqual(given, want)) return res.status(401).json({ success: false, message: 'Unauthorized' });
-  next();
-};
+const EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }
+const MAX_BYTES = 5 * 1024 * 1024
 
-// Posting limit: at most 3 new reviews per visitor (IP) per hour. Only POST uses it, so loading
-// the list is never limited, and only reviews that are actually posted count (typos in the form
-// do not). Kept in memory, so it resets when the server restarts.
-const WINDOW_MS = 60 * 60 * 1000;
-const MAX_POSTS = 3;
-const hits = new Map(); // ip -> [timestamps]
+let upload = null
+try {
+  const multer = (await import('multer')).default
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true })
+  upload = multer({
+    storage: multer.diskStorage({
+      destination: UPLOAD_DIR,
+      filename: (_req, file, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${EXT[file.mimetype] || '.jpg'}`),
+    }),
+    fileFilter: (_req, file, cb) => (EXT[file.mimetype] ? cb(null, true) : cb(new Error('Only JPG, PNG or WebP images are allowed.'))),
+    limits: { fileSize: MAX_BYTES, files: 4 },
+  })
+} catch {
+  console.warn('reviewRoutes: multer is not installed, so review photos are switched off.')
+}
+
+const withImages = (req, res, next) => {
+  if (!upload) return next()
+  upload.array('images', 4)(req, res, (err) => {
+    if (err) return res.status(400).json({ success: false, message: err.code === 'LIMIT_FILE_SIZE' ? 'Each photo must be 5 MB or smaller.' : err.message || 'Upload failed.' })
+    next()
+  })
+}
+
+const WINDOW_MS = 60 * 60 * 1000
+const MAX_POSTS = 3
+const hits = new Map()
 setInterval(() => {
-  const cutoff = Date.now() - WINDOW_MS;
+  const cutoff = Date.now() - WINDOW_MS
   for (const [ip, list] of hits) {
-    const recent = list.filter((t) => t > cutoff);
-    recent.length ? hits.set(ip, recent) : hits.delete(ip);
+    const recent = list.filter((t) => t > cutoff)
+    recent.length ? hits.set(ip, recent) : hits.delete(ip)
   }
-}, 10 * 60 * 1000).unref();
+}, 10 * 60 * 1000).unref()
 
 const limitPosts = (req, res, next) => {
-  const ip = req.ip || 'unknown';
-  const cutoff = Date.now() - WINDOW_MS;
-  const recent = (hits.get(ip) || []).filter((t) => t > cutoff);
+  const ip = req.ip || 'unknown'
+  const cutoff = Date.now() - WINDOW_MS
+  const recent = (hits.get(ip) || []).filter((t) => t > cutoff)
   if (recent.length >= MAX_POSTS) {
-    res.set('Retry-After', String(Math.ceil((recent[0] + WINDOW_MS - Date.now()) / 1000)));
-    return res.status(429).json({ success: false, message: 'You have posted a few reviews already. Please try again later.' });
+    res.set('Retry-After', String(Math.ceil((recent[0] + WINDOW_MS - Date.now()) / 1000)))
+    return res.status(429).json({ success: false, message: 'You have posted a few reviews already. Please try again later.' })
   }
-  // Record the post only once it has gone through (201), not when it was rejected
   res.on('finish', () => {
-    if (res.statusCode !== 201) return;
-    hits.set(ip, [...(hits.get(ip) || []).filter((t) => t > Date.now() - WINDOW_MS), Date.now()]);
-  });
-  next();
-};
+    if (res.statusCode !== 201) return
+    hits.set(ip, [...(hits.get(ip) || []).filter((t) => t > Date.now() - WINDOW_MS), Date.now()])
+  })
+  next()
+}
 
-const router = Router();
-
-// Public
-router.get('/', getPublicReviews);
-router.post('/', limitPosts, createReview);
-
-// Admin (fixed path first so "all" is not read as an :id)
-router.get('/all', requireAdmin, getAllReviews);
-router.patch('/:id', requireAdmin, updateReviewStatus);
-router.delete('/:id', requireAdmin, deleteReview);
-
-export default router;
+const router = Router()
+router.get('/', getPublicReviews)
+router.post('/', limitPosts, withImages, createReview)
+export default router

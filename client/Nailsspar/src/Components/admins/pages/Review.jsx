@@ -25,6 +25,7 @@
  *   rejected  -> restore = pending
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { api as adminApi } from "../sections/adminApi.jsx";
 import {
   Star, Search, Check, X, Flag, Trash2, Reply, Download, BadgeCheck, Pin, RotateCcw,
   EyeOff, ChevronLeft, ChevronRight, MessageSquare,
@@ -34,12 +35,9 @@ import {
    1. BACKEND HOOKS: swap these for real requests
    --------------------------------------------------------------- */
 const api = {
-  // PATCH /api/reviews/:id   body: patch   (status, featured, reply, flagReason)
-  async update(id, patch) { return { id, ...patch }; },
-  // DELETE /api/reviews   body: { ids }
-  async remove(ids) { return true; },
-  // POST /api/reviews/restore   body: { reviews }   (used by "Undo" after a delete)
-  async restore(reviews) { return true; },
+  async update(id, patch) { return adminApi.patch(`/admin/reviews/${id}`, patch); },
+  async remove(ids) { return adminApi.delete("/admin/reviews", { body: { ids } }); },
+  async restore(reviews) { return adminApi.post("/admin/reviews/restore", { reviews }); },
 };
 
 /* ---------------------------------------------------------------
@@ -253,7 +251,7 @@ function ReviewCard({ r, selected, onSelect, onAction, canDelete, replying, setR
 const Review = ({ tab: tabProp, setTab = () => {}, role = "admin", importedRows }) => {
   const tab = TABS.some((t) => t.key === tabProp) ? tabProp : "pending";
   const canDelete = role === "admin";
-  const seed = () => (importedRows?.length ? importedRows.map(normalize) : SAMPLE);
+  const seed = () => (importedRows?.length ? importedRows.map(normalize) : []);
 
   const [reviews, setReviews] = useState(seed);
   const [q, setQ] = useState("");
@@ -267,7 +265,12 @@ const Review = ({ tab: tabProp, setTab = () => {}, role = "admin", importedRows 
   const [toast, setToast] = useState(null);
   const timer = useRef(null);
 
-  useEffect(() => { setReviews(seed()); setSelected(new Set()); }, [importedRows]); // eslint-disable-line
+  useEffect(() => {
+    if (importedRows?.length) { setReviews(seed()); setSelected(new Set()); return; }
+    adminApi.get("/admin/reviews")
+      .then((d) => setReviews(Array.isArray(d.reviews) ? d.reviews : []))
+      .catch(() => setReviews([]));
+  }, [importedRows]); // eslint-disable-line
   useEffect(() => setPage(1), [tab, q, rating, type, sort]);
   useEffect(() => { setSelected(new Set()); setReplying(null); }, [tab]);
   useEffect(() => {

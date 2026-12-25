@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { PHONE, PHONE_HREF } from "../Components/data/Services";
+import Review from "./Reviews";
 
 /*
   MoreSections.jsx
@@ -135,23 +136,7 @@ export function OurStory() {
 
 /* ---------- Reviews ---------- */
 export function Reviews() {
-  return (
-    <Section id="reviews" icon="⭐" eyebrow="Reviews" title="What clients say" tinted>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {REVIEWS.map((r) => (
-          <figure key={r.name} className={`m-0 ${cardBase}`}>
-            <p className="mb-2 text-[1.05rem] tracking-[.12em] text-[#c8a46a]" role="img" aria-label="5 out of 5 stars">
-              ★★★★★
-            </p>
-            <blockquote className="m-0 mb-3 text-[.95rem] leading-[1.6]">{r.text}</blockquote>
-            <figcaption className="text-[.82rem] text-[#8a7380]">
-              <strong className="font-semibold text-[#3b1f2e]">{r.name}</strong> · {r.service}
-            </figcaption>
-          </figure>
-        ))}
-      </div>
-    </Section>
-  );
+  return <Review />;
 }
 
 /* ---------- Gift Cards ---------- */
