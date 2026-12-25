@@ -32,11 +32,12 @@
  *   Add-ons tab:    Add-on, Extra time, Price, Active
  *   Unknown categories in a services file are created automatically.
  *
- * TODO for production: replace SEED_* and the setX calls with your API. Keep service ids in step with
- * the SERVICES lists in ArtistManager and BookingManager (or have all three read from one source).
+ * DATA: loaded from /api/admin/services (JWT in zuri-admin-token). The public site reads the same menu
+ * from GET /api/services/menu.
  */
 import { useEffect, useRef, useState } from "react";
 import { Plus, Search, X, Pencil, Copy, Trash2, ArrowUp, ArrowDown, Code2, AlertTriangle } from "lucide-react";
+import { api } from "../sections/adminApi.jsx";
 
 /* =====================================================================
    1. CONSTANTS + HELPERS
@@ -56,7 +57,7 @@ const iconBtn = "rounded-lg p-1.5 text-ink-muted hover:bg-pink-50 hover:text-ink
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
-const money = (n) => `£${Number(n || 0).toLocaleString()}`;
+const money = (n) => `KES ${Number(n || 0).toLocaleString("en-KE")}`;
 const toSlug = (s) => s.toLowerCase().trim().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const fmtDur = (m) => { m = Number(m) || 0; const h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`; };
 const parseDur = (v) => {
@@ -73,37 +74,7 @@ const pick = (row, ...keys) => {
   return k === undefined ? "" : String(row[k] ?? "").trim();
 };
 
-/* ---- seed data (replace with API). Service ids match the Artist and Booking managers. ---- */
-const SEED_CATS = [
-  { id: "c1", icon: "💅", title: "Manicures", desc: "Classic, gel and shellac", slug: "manicures", visible: true },
-  { id: "c2", icon: "💎", title: "Nail Extensions", desc: "Acrylic, builder gel & sculpted sets", slug: "extensions", visible: true },
-  { id: "c3", icon: "🎨", title: "Nail Art", desc: "Hand-painted designs and chrome", slug: "nail-art", visible: true },
-  { id: "c4", icon: "🦶", title: "Pedicures", desc: "Spa pedicures and foot care", slug: "pedicures", visible: true },
-  { id: "c5", icon: "👰", title: "Bridal & Events", desc: "Sets for your big day", slug: "bridal", visible: true },
-  { id: "c6", icon: "🧴", title: "Care & Repair", desc: "Removals, repairs and treatments", slug: "care-repair", visible: true },
-  { id: "c7", icon: "🎄", title: "Seasonal", desc: "Limited-time sets", slug: "seasonal", visible: false },
-];
 const S = (id, categoryId, name, mins, price, o = {}) => ({ id, categoryId, name, desc: "", mins, price, priceFrom: false, deposit: 0, online: true, active: true, bookedCount: 0, ...o });
-const SEED_SERVICES = [
-  S("classic", "c1", "Classic manicure", 45, 25, { desc: "Shape, cuticle care and polish.", bookedCount: 212 }),
-  S("gel", "c1", "Gel manicure", 60, 35, { desc: "Long-lasting gel colour with a glossy finish.", bookedCount: 640 }),
-  S("acrylic", "c2", "Acrylic full set", 75, 55, { desc: "Sculpted acrylic extensions in your chosen shape.", priceFrom: true, bookedCount: 380 }),
-  S("infill", "c2", "Acrylic infill", 60, 40, { bookedCount: 295 }),
-  S("builder", "c2", "Builder gel extensions", 120, 70, { desc: "Strong, flexible overlay or extensions.", bookedCount: 150 }),
-  S("art", "c3", "Nail art (full set)", 90, 55, { desc: "Hand-painted design, priced by complexity.", priceFrom: true, bookedCount: 205 }),
-  S("chrome", "c3", "Chrome finish", 30, 15, { bookedCount: 0 }),
-  S("pedi", "c4", "Spa pedicure", 60, 40, { desc: "Soak, scrub, massage and polish.", bookedCount: 330 }),
-  S("gelpedi", "c4", "Gel pedicure", 75, 50, { bookedCount: 120 }),
-  S("bridal", "c5", "Bridal nails", 180, 120, { desc: "Trial and wedding-day set.", deposit: 30, bookedCount: 38 }),
-  S("removal", "c6", "Gel removal", 30, 10, { bookedCount: 410 }),
-  S("repair", "c6", "Nail repair", 15, 5, { priceFrom: true, online: false, bookedCount: 96 }),
-];
-const SEED_ADDONS = [
-  { id: "x1", name: "Nail art per nail", mins: 10, price: 3, active: true, appliesTo: [] },
-  { id: "x2", name: "French tips", mins: 15, price: 8, active: true, appliesTo: ["c1", "c2"] },
-  { id: "x3", name: "Paraffin treatment", mins: 15, price: 10, active: true, appliesTo: ["c4"] },
-  { id: "x4", name: "Gel removal", mins: 20, price: 8, active: false, appliesTo: [] },
-];
 
 const exportText = (cats) =>
   `export const NAV_SERVICES = [\n${cats.filter((c) => c.visible)
@@ -244,8 +215,8 @@ function ServiceForm({ initial, isNew, cats, onSave, onDelete, onClose }) {
         <Field label="Description" hint="Shown on the services page and booking form."><textarea rows={2} value={d.desc} onChange={(e) => set({ desc: e.target.value })} className={inputCls} /></Field>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Duration (minutes)" hint={fmtDur(d.mins)}><input type="number" min="5" step="5" value={d.mins} onChange={(e) => set({ mins: e.target.value })} className={inputCls} /></Field>
-          <Field label="Price (£)"><input type="number" min="0" value={d.price} onChange={(e) => set({ price: e.target.value })} className={inputCls} /></Field>
-          <Field label="Deposit (£)" hint="0 for none."><input type="number" min="0" value={d.deposit} onChange={(e) => set({ deposit: e.target.value })} className={inputCls} /></Field>
+          <Field label="Price (KES)"><input type="number" min="0" value={d.price} onChange={(e) => set({ price: e.target.value })} className={inputCls} /></Field>
+          <Field label="Deposit (KES)" hint="0 for none."><input type="number" min="0" value={d.deposit} onChange={(e) => set({ deposit: e.target.value })} className={inputCls} /></Field>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={d.priceFrom} onChange={(e) => set({ priceFrom: e.target.checked })} className="h-4 w-4 accent-[#A63F5D]" /> Show price as “from {money(d.price)}”</label>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -331,7 +302,7 @@ function AddonForm({ initial, isNew, cats, onSave, onClose }) {
         <Field label="Name"><input value={d.name} onChange={(e) => set({ name: e.target.value })} className={inputCls} placeholder="e.g. French tips" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Extra time (minutes)"><input type="number" min="0" step="5" value={d.mins} onChange={(e) => set({ mins: e.target.value })} className={inputCls} /></Field>
-          <Field label="Price (£)"><input type="number" min="0" value={d.price} onChange={(e) => set({ price: e.target.value })} className={inputCls} /></Field>
+          <Field label="Price (KES)"><input type="number" min="0" value={d.price} onChange={(e) => set({ price: e.target.value })} className={inputCls} /></Field>
         </div>
         <fieldset>
           <legend className="mb-1 text-xs font-medium text-ink">Offered with</legend>
@@ -524,9 +495,11 @@ function AddonsTab({ addons, cats, onEdit, onToggle, onRemove, onNew }) {
    6. ROOT
    ===================================================================== */
 const ServiceManager = ({ tab = "menu", setTab = () => {}, importedRows }) => {
-  const [cats, setCats] = useState(SEED_CATS);
-  const [services, setServices] = useState(SEED_SERVICES);
-  const [addons, setAddons] = useState(SEED_ADDONS);
+  const [cats, setCats] = useState([]);
+  const [services, setServices] = useState([]);
+  const [addons, setAddons] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [svcForm, setSvcForm] = useState(null);
   const [catForm, setCatForm] = useState(null);
   const [addonForm, setAddonForm] = useState(null);
@@ -536,6 +509,28 @@ const ServiceManager = ({ tab = "menu", setTab = () => {}, importedRows }) => {
 
   const current = TABS.some((t) => t.key === tab) ? tab : "menu";
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3500); return () => clearTimeout(t); }, [toast]);
+
+  const applyBundle = (data) => {
+    setCats(data.categories || []);
+    setServices(data.services || []);
+    setAddons(data.addons || []);
+  };
+
+  const reload = async () => {
+    const data = await api.get("/admin/services");
+    applyBundle(data);
+    return data;
+  };
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    api.get("/admin/services")
+      .then((data) => { if (live) { applyBundle(data); setLoadError(""); } })
+      .catch((err) => { if (live) setLoadError(err.message || "Could not load services."); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, []);
 
   /* Dev import: replaces the rows behind the tab you are on (memory only) */
   useEffect(() => {
@@ -565,35 +560,80 @@ const ServiceManager = ({ tab = "menu", setTab = () => {}, importedRows }) => {
 
   /* Services */
   const blankService = () => S(uid(), cats[0]?.id || "", "", 60, 0);
-  const saveService = (rec) => {
-    setServices((ss) => (ss.some((s) => s.id === rec.id) ? ss.map((s) => (s.id === rec.id ? rec : s)) : [...ss, rec]));
-    setToast(svcForm.isNew ? `${rec.name} added` : "Service saved"); setSvcForm(null);
+  const saveService = async (rec) => {
+    try {
+      const body = { ...rec, categoryId: rec.categoryId, desc: rec.desc, mins: rec.mins, price: rec.price };
+      if (svcForm.isNew) await api.post("/admin/services", body);
+      else await api.patch(`/admin/services/${rec.id}`, body);
+      await reload();
+      setToast(svcForm.isNew ? `${rec.name} added` : "Service saved"); setSvcForm(null);
+    } catch (err) {
+      setToast(err.message || "Could not save that service.");
+    }
   };
-  const deleteService = (s) => { setServices((ss) => ss.filter((x) => x.id !== s.id)); setToast(`${s.name} deleted`); setSvcForm(null); };
+  const deleteService = async (s) => {
+    try {
+      await api.delete(`/admin/services/${s.id}`);
+      await reload();
+      setToast(`${s.name} deleted`); setSvcForm(null);
+    } catch (err) {
+      setToast(err.message || "Could not delete that service.");
+    }
+  };
   const duplicate = (s) => setSvcForm({ draft: { ...s, id: uid(), name: `${s.name} (copy)`, bookedCount: 0 }, isNew: true });
-  const toggleService = (s) => { setServices((ss) => ss.map((x) => (x.id === s.id ? { ...x, active: !x.active } : x))); setToast(`${s.name} ${s.active ? "deactivated" : "activated"}`); };
+  const toggleService = async (s) => {
+    try {
+      await api.patch(`/admin/services/${s.id}`, { active: !s.active });
+      await reload();
+      setToast(`${s.name} ${s.active ? "deactivated" : "activated"}`);
+    } catch (err) {
+      setToast(err.message || "Could not update that service.");
+    }
+  };
 
   /* Categories */
-  const saveCategory = (rec) => {
-    setCats((cs) => (cs.some((c) => c.id === rec.id) ? cs.map((c) => (c.id === rec.id ? rec : c)) : [...cs, rec]));
-    setToast(catForm.isNew ? `${rec.title} added` : "Category saved"); setCatForm(null);
+  const saveCategory = async (rec) => {
+    try {
+      if (catForm.isNew) await api.post("/admin/services/categories", rec);
+      else await api.patch(`/admin/services/categories/${catForm.draft.id}`, rec);
+      await reload();
+      setToast(catForm.isNew ? `${rec.title} added` : "Category saved"); setCatForm(null);
+    } catch (err) {
+      setToast(err.message || "Could not save that category.");
+    }
   };
-  const moveCat = (id, dir) => setCats((cs) => {
-    const i = cs.findIndex((c) => c.id === id), j = i + dir;
-    if (j < 0 || j >= cs.length) return cs;
-    const n = [...cs]; [n[i], n[j]] = [n[j], n[i]]; return n;
-  });
-  const confirmDeleteCategory = (targetId) => {
-    if (targetId) setServices((ss) => ss.map((s) => (s.categoryId === catDelete.id ? { ...s, categoryId: targetId } : s)));
-    setAddons((as) => as.map((a) => ({ ...a, appliesTo: a.appliesTo.filter((id) => id !== catDelete.id) })));
-    setCats((cs) => cs.filter((c) => c.id !== catDelete.id));
-    setToast(`${catDelete.title} deleted`); setCatDelete(null);
+  const moveCat = async (id, dir) => {
+    const i = cats.findIndex((c) => c.id === id), j = i + dir;
+    if (j < 0 || j >= cats.length) return;
+    const n = [...cats]; [n[i], n[j]] = [n[j], n[i]];
+    setCats(n);
+    try {
+      await api.put("/admin/services/categories/reorder", { ids: n.map((c) => c.id) });
+    } catch (err) {
+      setToast(err.message || "Could not reorder categories.");
+      reload().catch(() => {});
+    }
+  };
+  const confirmDeleteCategory = async (targetId) => {
+    try {
+      await api.delete(`/admin/services/categories/${catDelete.id}`, { query: targetId ? { moveTo: targetId } : undefined });
+      await reload();
+      setToast(`${catDelete.title} deleted`); setCatDelete(null);
+    } catch (err) {
+      setToast(err.message || "Could not delete that category.");
+    }
   };
 
   /* Add-ons */
-  const saveAddon = (rec) => {
-    setAddons((as) => (as.some((a) => a.id === rec.id) ? as.map((a) => (a.id === rec.id ? rec : a)) : [...as, rec]));
-    setToast(addonForm.isNew ? `${rec.name} added` : "Add-on saved"); setAddonForm(null);
+  const saveAddon = async (rec) => {
+    try {
+      if (addonForm.isNew) await api.post("/admin/services/addons", rec);
+      else await api.patch(`/admin/services/addons/${rec.id}`, rec);
+      await reload();
+      setToast(addonForm.isNew ? `${rec.name} added` : "Add-on saved"); setAddonForm(null);
+    } catch (err) {
+      setToast(err.message || "Could not save that add-on.");
+    }
   };
 
   const action =
@@ -614,6 +654,9 @@ const ServiceManager = ({ tab = "menu", setTab = () => {}, importedRows }) => {
         <div className="flex flex-wrap gap-2">{action}</div>
       </div>
 
+      {loading && <p className="text-sm text-ink-muted">Loading the menu from the server…</p>}
+      {loadError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p>}
+
       <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-pink-200">
         {TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={t.key === current} onClick={() => setTab(t.key)}
@@ -623,11 +666,33 @@ const ServiceManager = ({ tab = "menu", setTab = () => {}, importedRows }) => {
 
       {current === "menu" && <MenuTab services={services} cats={cats} onEdit={(s) => setSvcForm({ draft: { ...s }, isNew: false })} onDuplicate={duplicate} onToggle={toggleService} onNew={() => setSvcForm({ draft: blankService(), isNew: true })} />}
       {current === "categories" && <CategoriesTab cats={cats} services={services} onEdit={(c) => setCatForm({ draft: { ...c }, isNew: false })} onMove={moveCat}
-        onToggle={(c) => setCats((cs) => cs.map((x) => (x.id === c.id ? { ...x, visible: !x.visible } : x)))}
+        onToggle={async (c) => {
+          try {
+            await api.patch(`/admin/services/categories/${c.id}`, { visible: !c.visible });
+            await reload();
+          } catch (err) {
+            setToast(err.message || "Could not update that category.");
+          }
+        }}
         onDelete={(c) => (cats.length > 1 || !services.some((s) => s.categoryId === c.id) ? setCatDelete(c) : setToast("Add another category first, then move these services."))} />}
       {current === "addons" && <AddonsTab addons={addons} cats={cats} onEdit={(a) => setAddonForm({ draft: { ...a }, isNew: false })}
-        onToggle={(a) => setAddons((as) => as.map((x) => (x.id === a.id ? { ...x, active: !x.active } : x)))}
-        onRemove={(a) => { setAddons((as) => as.filter((x) => x.id !== a.id)); setToast(`${a.name} deleted`); }}
+        onToggle={async (a) => {
+          try {
+            await api.patch(`/admin/services/addons/${a.id}`, { active: !a.active });
+            await reload();
+          } catch (err) {
+            setToast(err.message || "Could not update that add-on.");
+          }
+        }}
+        onRemove={async (a) => {
+          try {
+            await api.delete(`/admin/services/addons/${a.id}`);
+            await reload();
+            setToast(`${a.name} deleted`);
+          } catch (err) {
+            setToast(err.message || "Could not delete that add-on.");
+          }
+        }}
         onNew={() => setAddonForm({ draft: { id: uid(), name: "", mins: 10, price: 0, active: true, appliesTo: [] }, isNew: true })} />}
 
       {svcForm && <ServiceForm key={svcForm.draft.id} initial={svcForm.draft} isNew={svcForm.isNew} cats={cats} onSave={saveService} onDelete={deleteService} onClose={() => setSvcForm(null)} />}

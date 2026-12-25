@@ -151,9 +151,33 @@ const GROUPS = [
 
 const DEPOSIT_RATE = 0.3; // 30% of the total
 const DEPOSIT_STEP = 100; // rounded to the nearest KES 100
-const INITIAL_SELECTION = ["gel-mani", "spa-pedi"];
+const API = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
 
-const CATALOG = Object.fromEntries(GROUPS.flatMap((g) => g.items).map((it) => [it.id, it]));
+function catalogFromGroups(groups) {
+  return Object.fromEntries(groups.flatMap((g) => g.items).map((it) => [it.id, it]));
+}
+
+function groupsFromApi(services, categories) {
+  const cats = (categories || []).length
+    ? categories
+    : [...new Set(services.map((s) => s.cat))].map((id) => ({ slug: id, title: id, desc: "" }));
+  return cats
+    .map((c) => ({
+      cat: c.slug,
+      title: c.title,
+      sub: c.desc || "",
+      items: services
+        .filter((s) => s.cat === c.slug)
+        .map((s) => ({
+          id: s.slug || s.id,
+          name: s.name,
+          desc: s.note || s.description || "",
+          price: Number(s.price) || 0,
+          mins: Number(s.min || s.duration_minutes) || 0,
+        })),
+    }))
+    .filter((g) => g.items.length);
+}
 
 const kes = (n) => `KES ${n.toLocaleString("en-KE")}`;
 
@@ -377,16 +401,36 @@ function BookingDialog({ open, totals, onClose }) {
 
 export default function PricingPage() {
   const [activeCat, setActiveCat] = useState("all");
-  const [selected, setSelected] = useState(() => new Set(INITIAL_SELECTION));
+  const [groups, setGroups] = useState(GROUPS);
+  const [categories, setCategories] = useState(CATEGORIES);
+  const [selected, setSelected] = useState(() => new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
+  const catalog = useMemo(() => catalogFromGroups(groups), [groups]);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`${API}/services`)
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data) => {
+        if (!live || !data?.services?.length) return;
+        const nextGroups = groupsFromApi(data.services, data.categories);
+        if (!nextGroups.length) return;
+        setGroups(nextGroups);
+        setCategories([{ id: "all", label: "All prices" }, ...nextGroups.map((g) => ({ id: g.cat, label: g.title }))]);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const totals = useMemo(() => {
-    const items = [...selected].map((id) => CATALOG[id]);
+    const items = [...selected].map((id) => catalog[id]).filter(Boolean);
     const price = items.reduce((sum, it) => sum + it.price, 0);
     const mins = items.reduce((sum, it) => sum + it.mins, 0);
     const deposit = Math.round((price * DEPOSIT_RATE) / DEPOSIT_STEP) * DEPOSIT_STEP;
     return { items, count: items.length, price, mins, deposit };
-  }, [selected]);
+  }, [selected, catalog]);
 
   const toggle = (id) =>
     setSelected((prev) => {
@@ -396,7 +440,7 @@ export default function PricingPage() {
       return next;
     });
 
-  const visibleGroups = GROUPS.filter((g) => activeCat === "all" || g.cat === activeCat);
+  const visibleGroups = groups.filter((g) => activeCat === "all" || g.cat === activeCat);
 
   return (
     <div
@@ -431,7 +475,7 @@ export default function PricingPage() {
             role="group"
             aria-label="Filter prices by category"
           >
-            {CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <Chip key={c.id} active={activeCat === c.id} onClick={() => setActiveCat(c.id)}>
                 {c.label}
               </Chip>

@@ -21,6 +21,7 @@ import AdminApp from './Components/admins/sections/adminApp.jsx';
 import AdminLogin from './Components/admins/sections/adminLogin.jsx';
 import AdminLayout from './Components/admins/sections/AdminLayout.jsx';
 import AdminDashboard from './Components/admins/adminDashboard.jsx';
+import RequireAuth from './Components/admins/sections/requireAuth.jsx';
 
 
 
@@ -72,11 +73,10 @@ const AppLayout = () => {
         <Route path='more' element={<MoreSections/>}/>
         <Route path='more/:slug' element={<MoreSections/>}/>
         <Route path="/more" element={<More />} />
-        <Route path="/admin" element={<AdminDashboard />} />
-        <Route path="/admin/*" element={<AdminDashboard />} />
         <Route path="/admin/login" element={<AdminLogin/>} />
+        <Route path="/admin" element={<RequireAuth><AdminDashboard /></RequireAuth>} />
+        <Route path="/admin/*" element={<RequireAuth><AdminDashboard /></RequireAuth>} />
         {/* <Route path='/admin/*' element={<AdminLayout/>} /> */}
-        <Route path='/admin/login' element={<AdminLogin/>} />
         
       
         <Route path='/contact' element={<Contact

@@ -1,4 +1,5 @@
 import pool from '../config/db.js'
+import { ensureSchema } from './Service.js'
 
 /* server/models/catalogModels.js  (replaces the earlier version)
 
@@ -17,11 +18,14 @@ import pool from '../config/db.js'
    make the booking total join strings instead of adding). */
 
 export async function getServices() {
+  await ensureSchema()
   const { rows } = await pool.query(`
-    SELECT slug AS id, LOWER(category) AS cat, name, note AS description,
+    SELECT slug AS id,
+           LOWER(REGEXP_REPLACE(TRIM(category), '[^a-zA-Z0-9]+', '-', 'g')) AS cat,
+           name, note AS description,
            duration_minutes AS min, price::int AS price
       FROM services
-     WHERE active
+     WHERE active AND COALESCE(online, TRUE)
      ORDER BY sort_order, services.id`)
   return rows
 }

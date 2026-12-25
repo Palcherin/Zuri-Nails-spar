@@ -1,4 +1,4 @@
-import * as Booking from "../models/admin/adminBookingModel.js";
+import * as Booking from "../models/bookingModels.js";
 import { sendAdminEmail } from "../services/Mailer.js";
 import {
   SERVICES, ARTISTS, TRAVEL_FEE, TRAVEL_MINS, OPEN, CLOSE, LEAD_MINS, MAX_DAYS_AHEAD,

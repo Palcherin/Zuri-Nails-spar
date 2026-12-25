@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
-import { SERVICES, PHONE, PHONE_HREF, bookHref, fromPrice, getService, kes } from "../Components/data/Services";
+import { PHONE, PHONE_HREF, bookHref, fromPrice, kes } from "../Components/data/Services";
+import { useServiceMenu } from "../Components/services/useServices.jsx";
 
 const Check = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="mt-1 h-4 w-4 shrink-0 text-[#c9677e]" aria-hidden="true">
@@ -25,16 +26,27 @@ function NotFound() {
 
 const ServicePage = () => {
   const { slug } = useParams();
-  const service = getService(slug);
+  const { pages, loading } = useServiceMenu();
+  const service = pages.find((s) => s.slug === slug);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = service ? `${service.title} | Lumière Nail Spa` : "Service not found | Lumière Nail Spa";
-  }, [slug, service]);
+    document.title = loading && !service
+      ? "Services | Lumière Nail Spa"
+      : service ? `${service.title} | Lumière Nail Spa` : "Service not found | Lumière Nail Spa";
+  }, [slug, service, loading]);
+
+  if (loading && !service) {
+    return (
+      <main id="main" className="mx-auto w-[min(640px,100%-40px)] py-24 font-['Jost',sans-serif] text-[#3b1f2e]">
+        <p>Loading this service…</p>
+      </main>
+    );
+  }
 
   if (!service) return <NotFound />;
 
-  const others = SERVICES.filter((s) => s.slug !== service.slug);
+  const others = pages.filter((s) => s.slug !== service.slug);
 
   return (
     <main id="main" className="bg-white font-['Jost',sans-serif] text-[#3b1f2e]">
