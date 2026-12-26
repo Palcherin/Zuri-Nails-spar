@@ -10,7 +10,7 @@
 // For the live site, prefer the server version (server/integrations/email.js), which sends the email
 // from the backend as soon as the M-Pesa payment is confirmed and cannot be abused by visitors.
 
-export const ADMIN_EMAIL = 'dellaarts@gmail.com' // the inbox that should receive the alert
+export const ADMIN_EMAIL = 'citysportskenya@gmail.com' // the inbox that should receive the alert
 
 const EMAILJS = { serviceId: '', templateId: '', publicKey: '' }
 
